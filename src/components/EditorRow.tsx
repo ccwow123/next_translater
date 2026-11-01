@@ -21,6 +21,8 @@ export interface EditorRowProps {
   stale: boolean;
   /** 是否显示回译列 */
   showBack: boolean;
+  /** 查找命中且为当前命中行：整行描一圈强调边 */
+  highlight?: boolean;
   onPatch: (patch: Partial<Segment>) => void;
   onTranslate: () => void;
   onReverse: () => void;
@@ -33,6 +35,7 @@ export function EditorRow({
   seg,
   stale,
   showBack,
+  highlight = false,
   onPatch,
   onTranslate,
   onReverse,
@@ -50,6 +53,7 @@ export function EditorRow({
       className={cn(
         "grid border-b border-line/60 hover:bg-bg-hover/25",
         showBack ? "grid-cols-[52px_1fr_1fr_1fr_88px]" : "grid-cols-[52px_1fr_1fr_88px]",
+        highlight && "bg-accent/8 ring-1 ring-inset ring-accent/45",
       )}
     >
       <div className="flex flex-col items-center gap-1 pt-2.5">

@@ -7,7 +7,8 @@ use serde_json::{json, Value};
 const ENDPOINT: &str = "https://api.interpreter.caiyunai.com/v1/translator";
 const MAX_CHARS: usize = 2000;
 
-const SUPPORTED_SRC: [&str; 8] = ["zh", "en", "ja", "ko", "fr", "de", "ru", "es"];
+/// 彩云支持的语言代码（语言列表命令据此过滤；目标为中文时源语言可用 auto）
+pub const SUPPORTED_SRC: [&str; 8] = ["zh", "en", "ja", "ko", "fr", "de", "ru", "es"];
 
 /// 目标为中文用 auto 方向，其余尽力构造 a2b
 fn pick_trans_type(from: &str, to: &str) -> Option<String> {

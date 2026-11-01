@@ -77,6 +77,8 @@ export const ipc = {
 
   /* ── 模型与连通性 ─────────────────────────────────── */
   modelsList: (backend: string) => call<string[]>("models_list", { backend }),
+  /** 目标语言下拉：按当前后端从 Rust 拉取（text/lang.rs 是唯一数据源） */
+  languagesList: (backend: string) => call<string[]>("languages_list", { backend }),
   connectionTest: (backend: string) => call<TestResult>("connection_test", { backend }),
   /** 用表单里未保存的地址/密钥测试连通性并拉取模型 */
   openaiProbe: (baseUrl: string, apiKey: string) =>

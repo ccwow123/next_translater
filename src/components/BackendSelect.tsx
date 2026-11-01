@@ -1,10 +1,15 @@
 import { Select } from "@/components/ui/Select";
+import { ipc } from "@/lib/ipc";
 import { BACKEND, LANG } from "@/lib/strings";
 import type { BackendId } from "@/lib/types";
 import { useConfig } from "@/store/config";
+import { useEffect, useState } from "react";
 
 /** 仅剩专用翻译 API；OpenAI 兼容的大模型后端全部走自定义平台 */
 const API = ["baidu", "tencent", "alicloud", "caiyun"] as const;
+
+/** 语言列表按后端缓存：切页 / 切语言对时不重复拉取 */
+const langCache = new Map<string, string[]>();
 
 export interface BackendSelectProps {
   compact?: boolean;
@@ -46,11 +51,39 @@ export interface LangPairProps {
   compact?: boolean;
 }
 
-/** 源语言 / 目标语言 + 交换按钮 */
+/** 源语言 / 目标语言 + 交换按钮。目标语言按当前后端动态拉取 */
 export function LangPair({ compact = true }: LangPairProps) {
+  const backend = useConfig((s) => s.config.backend);
   const from = useConfig((s) => s.config.from);
   const to = useConfig((s) => s.config.to);
   const patch = useConfig((s) => s.patch);
+
+  // 拉取失败（纯浏览器 / 后端未就绪）退回内置兜底表 LANG.options
+  const [targets, setTargets] = useState<string[]>(() => langCache.get(backend) ?? [...LANG.options]);
+
+  useEffect(() => {
+    const cached = langCache.get(backend);
+    if (cached) {
+      setTargets(cached);
+      return;
+    }
+    let alive = true;
+    ipc
+      .languagesList(backend)
+      .then((list) => {
+        if (!alive || !list.length) return;
+        langCache.set(backend, list);
+        setTargets(list);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [backend]);
+
+  // 当前目标语言若不在新列表里（如换到彩云后），保留显示，交给翻译时的后端报错兜底
+  const targetOptions = targets.includes(to) ? targets : [...targets, to];
+  const sourceOptions = targets.includes(from) || from === LANG.auto ? targets : [...targets, from];
 
   const swap = () => {
     // 「自动检测」不能作为目标语言，交换时退回到中文
@@ -66,7 +99,7 @@ export function LangPair({ compact = true }: LangPairProps) {
         className="w-[104px]"
         value={from}
         onChange={(e) => patch({ from: e.target.value })}
-        options={LANG.sourceOptions.map((l) => ({ value: l, label: l }))}
+        options={[LANG.auto, ...sourceOptions].map((l) => ({ value: l, label: l }))}
       />
       <button
         type="button"
@@ -84,7 +117,7 @@ export function LangPair({ compact = true }: LangPairProps) {
         className="w-[104px]"
         value={to}
         onChange={(e) => patch({ to: e.target.value })}
-        options={LANG.options.map((l) => ({ value: l, label: l }))}
+        options={targetOptions.map((l) => ({ value: l, label: l }))}
       />
     </div>
   );

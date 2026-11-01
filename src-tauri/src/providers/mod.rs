@@ -71,6 +71,35 @@ pub struct TranslateOne<'a> {
     pub max_tokens: u32,
 }
 
+/// 只看 id 判类型（不查凭据、不碰配置）；未知 id 返回 None
+pub fn kind_of_id(backend: &str) -> Option<BackendKind> {
+    match backend {
+        "baidu" => Some(BackendKind::Baidu),
+        "tencent" => Some(BackendKind::Tencent),
+        "alicloud" => Some(BackendKind::Aliyun),
+        "caiyun" => Some(BackendKind::Caiyun),
+        other if other.starts_with("custom:") => Some(BackendKind::OpenAiCompat),
+        _ => None,
+    }
+}
+
+/// 该后端支持的目标语言（中文显示名，保持家族表顺序）。
+/// LLM 平台全量；专用 API 按各自官方语种表过滤，宁缺勿错——
+/// 列了不支持的语种会在运行时被接口拒绝。
+pub fn supported_target_langs(backend: &str) -> Vec<String> {
+    match kind_of_id(backend) {
+        Some(BackendKind::Baidu) => lang::displays_of_table(lang::BAIDU_CODES),
+        Some(BackendKind::Tencent) | Some(BackendKind::Aliyun) => {
+            lang::displays_of_table(lang::API_CODES)
+        }
+        Some(BackendKind::Caiyun) => caiyun::SUPPORTED_SRC
+            .iter()
+            .map(|code| lang::display_of(code))
+            .collect(),
+        Some(BackendKind::OpenAiCompat) | None => lang::all_displays(),
+    }
+}
+
 /// 把后端 id 解析成具体的调用目标
 pub fn resolve(cfg: &AppConfig, backend: &str) -> Result<Target, String> {
     let p = &cfg.providers;

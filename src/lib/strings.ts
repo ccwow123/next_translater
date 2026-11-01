@@ -17,10 +17,10 @@ export const NAV = {
   settings: "设置",
 } as const;
 
+/** 兜底语言表：正常路径按当前后端从 ipc.languagesList 动态拉取（text/lang.rs 是唯一数据源） */
 export const LANG = {
   auto: "自动检测",
   options: ["中文", "英文", "日文", "韩文", "法文", "德文", "俄文"],
-  sourceOptions: ["自动检测", "中文", "英文", "日文", "韩文", "法文", "德文", "俄文"],
 } as const;
 
 export const BACKEND = {
@@ -53,6 +53,8 @@ export const TRANSLATE = {
   resumeHit: (n: number) => `复用 ${n} 段已完成译文`,
   warnSegments: "段落数与原文不一致，AI 可能吞段，请核对译文",
   emptyInput: "请先输入要翻译的文本",
+  runTitle: "翻译（Ctrl+Enter）",
+  runExportTitle: "翻译并导出（Ctrl+Shift+Enter 可直接执行一次）",
   dragging: "松开鼠标载入文件",
   addToBatch: "加入批量",
   addToBatchHint: "把当前文件加入批量队列，统一处理",
@@ -168,6 +170,18 @@ export const EDITOR = {
   backDiffHint: "与原文不一致的片段",
   undo: "撤销（Ctrl+Z）",
   redo: "重做（Ctrl+Shift+Z）",
+
+  /* 查找 / 替换 */
+  findHint: "查找 / 替换（Ctrl+F 查找，Ctrl+H 换到替换）",
+  findPlaceholder: "查找内容（Enter 下一个 / Shift+Enter 上一个）",
+  replacePlaceholder: "替换为",
+    matchPos: (i: number, n: number) => `${i} / ${n} 段`,
+  noMatch: "没有命中",
+  scopeDst: "译文",
+  scopeSrc: "原文",
+  scopeBoth: "原文+译文",
+  replaceAll: "替换全部",
+  replaced: (n: number) => `已替换 ${n} 段`,
 } as const;
 
 export const SETTINGS = {

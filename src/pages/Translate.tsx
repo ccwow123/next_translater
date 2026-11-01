@@ -191,44 +191,58 @@ export function TranslatePage({ hint }: TranslatePageProps) {
     onHover: setDragging,
   });
 
-  const start = async () => {
-    const text = inRef.current?.value ?? "";
-    if (!text.trim()) {
-      toast.error(TRANSLATE.emptyInput);
-      return;
-    }
-    const exportPath = exportMode
-      ? await ipc.pickSaveFile(`${TRANSLATE.saveAsDefault}`)
-      : null;
-    if (exportMode && !exportPath) return;
+  const start = useCallback(
+    async (forceExport = false) => {
+      if (busyRef.current) return;
+      const text = inRef.current?.value ?? "";
+      if (!text.trim()) {
+        toast.error(TRANSLATE.emptyInput);
+        return;
+      }
+      const wantExport = forceExport || exportMode;
+      const exportPath = wantExport ? await ipc.pickSaveFile(`${TRANSLATE.saveAsDefault}`) : null;
+      if (wantExport && !exportPath) return;
 
-    bufRef.current = [];
-    paint();
-    setWarnings([]);
-    setBusy(true);
-    setProgress({ done: 0, total: 1 });
-    setStatus("翻译中…", "busy");
+      bufRef.current = [];
+      paint();
+      setWarnings([]);
+      setBusy(true);
+      setProgress({ done: 0, total: 1 });
+      setStatus("翻译中…", "busy");
 
-    await ipc
-      .translateStart({
-        text,
-        backend: config.backend as never,
-        from: config.from,
-        to: config.to,
-        system: config.system,
-        max_tokens: config.max_tokens,
-        retry: config.retry,
-        export_path: exportPath,
-        resume: true,
-      })
-      .then((id) => setJob(id))
-      .catch((e) => {
-        setBusy(false);
-        setProgress(null);
-        setStatus(String(e), "error");
-        toast.error(String(e));
-      });
-  };
+      await ipc
+        .translateStart({
+          text,
+          backend: config.backend as never,
+          from: config.from,
+          to: config.to,
+          system: config.system,
+          max_tokens: config.max_tokens,
+          retry: config.retry,
+          export_path: exportPath,
+          resume: true,
+        })
+        .then((id) => setJob(id))
+        .catch((e) => {
+          setBusy(false);
+          setProgress(null);
+          setStatus(String(e), "error");
+          toast.error(String(e));
+        });
+    },
+    [config, exportMode, paint, setProgress, setStatus],
+  );
+
+  // Ctrl+Enter 翻译 / Ctrl+Shift+Enter 翻译并导出（exportMode 未勾选也能临时导一次）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key !== "Enter") return;
+      e.preventDefault();
+      void start(e.shiftKey);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [start]);
 
   const cancel = async () => {
     if (job === null) return;
@@ -349,7 +363,8 @@ export function TranslatePage({ hint }: TranslatePageProps) {
             variant="primary"
             icon={busy ? undefined : <ArrowRight className="size-3.5" />}
             loading={busy}
-            onClick={start}
+            title={TRANSLATE.runTitle}
+            onClick={() => void start()}
           >
             {TRANSLATE.start}
           </Button>
@@ -359,7 +374,10 @@ export function TranslatePage({ hint }: TranslatePageProps) {
             </Button>
           ) : null}
 
-          <label className="ml-1 flex cursor-pointer items-center gap-1.5 text-tiny text-fg-muted">
+          <label
+            className="ml-1 flex cursor-pointer items-center gap-1.5 text-tiny text-fg-muted"
+            title={TRANSLATE.runExportTitle}
+          >
             <input
               type="checkbox"
               checked={exportMode}

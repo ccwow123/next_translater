@@ -1,5 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+  ArrowDown,
+  ArrowUp,
   Download,
   Eye,
   EyeOff,
@@ -8,19 +10,23 @@ import {
   GitCompareArrows,
   ListPlus,
   Redo2,
+  Search,
   Undo2,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackendSelect, LangPair } from "@/components/BackendSelect";
 import { EditorRow } from "@/components/EditorRow";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
 import { toast } from "@/components/ui/Toast";
 import { ipc } from "@/lib/ipc";
 import { guessLang } from "@/lib/lang";
 import { hashSrc, isStale, needsTranslate, stampSegments } from "@/lib/segment";
-import { EDITOR, LANG } from "@/lib/strings";
+import { COMMON, EDITOR, LANG } from "@/lib/strings";
 import type { Segment } from "@/lib/types";
 import { useFileDrop } from "@/lib/useFileDrop";
 import { addPathsToBatch } from "@/store/batch";
@@ -44,6 +50,9 @@ const DRAFT_LIMIT = 2_000_000;
 /** 同一格连续输入的合并窗口 */
 const MERGE_MS = 800;
 
+/** 查找词按字面量处理，转义正则元字符 */
+const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 export function EditorPage({ hint }: EditorPageProps) {
   const [segments, setSegments] = useState<Segment[]>([]);
   const [bySentence, setBySentence] = useState(false);
@@ -54,6 +63,14 @@ export function EditorPage({ hint }: EditorPageProps) {
   const [historySize, setHistorySize] = useState({ undo: 0, redo: 0 });
   const [sourcePath, setSourcePath] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  /* 查找 / 替换 */
+  const [findOpen, setFindOpen] = useState(false);
+  const [replaceMode, setReplaceMode] = useState(false);
+  const [query, setQuery] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [scope, setScope] = useState<"dst" | "src" | "both">("dst");
+  const [cursor, setCursor] = useState(0);
 
   /** segments 的同步镜像：异步流程（批量翻译）里要读到最新值 */
   const segRef = useRef<Segment[]>([]);
@@ -77,6 +94,24 @@ export function EditorPage({ hint }: EditorPageProps) {
   }, [segments, filter]);
 
   const staleCount = useMemo(() => segments.filter(isStale).length, [segments]);
+
+  /** 命中的可见行位置（visible 下标）；范围跟随当前过滤视图，所见即所替换 */
+  const matches = useMemo(() => {
+    if (!findOpen || !query.trim()) return [] as number[];
+    const rx = new RegExp(escapeRx(query), "i");
+    const out: number[] = [];
+    visible.forEach((seg, pos) => {
+      if ((scope !== "dst" && rx.test(seg.src)) || (scope !== "src" && rx.test(seg.dst))) {
+        out.push(pos);
+      }
+    });
+    return out;
+  }, [findOpen, query, scope, visible]);
+
+  // 命中列表变化时把游标收回有效区间
+  useEffect(() => {
+    setCursor((c) => (matches.length ? c % matches.length : 0));
+  }, [matches.length]);
 
   const virtualizer = useVirtualizer({
     count: visible.length,
@@ -162,6 +197,54 @@ export function EditorPage({ hint }: EditorPageProps) {
     syncHistorySize();
   }, [syncHistorySize]);
 
+  const jumpTo = useCallback(
+    (pos: number) => {
+      virtualizer.scrollToIndex(pos, { align: "center" });
+    },
+    [virtualizer],
+  );
+
+  const step = (dir: 1 | -1) => {
+    if (!matches.length) return;
+    const next = (cursor + dir + matches.length) % matches.length;
+    setCursor(next);
+    jumpTo(matches[next]);
+  };
+
+  /** 替换全部：整批一个撤销点；命中行跟随当前过滤视图（与查找一致） */
+  const replaceAll = () => {
+    if (!matches.length) return;
+    // test 用无 g 的正则（g 会推进 lastIndex），替换用 g 的
+    const testRx = new RegExp(escapeRx(query), "i");
+    const subRx = new RegExp(escapeRx(query), "gi");
+    const targetIdx = new Set(matches.map((pos) => visible[pos].index));
+    checkpoint();
+    let changed = 0;
+    commit((prev) =>
+      prev.map((s) => {
+        if (!targetIdx.has(s.index)) return s;
+        const next = { ...s };
+        let touched = false;
+        if (scope !== "src" && testRx.test(s.dst)) {
+          next.dst = s.dst.replace(subRx, () => replacement);
+          // 与手改译文同一规则：确认这版译文对得上当前原文
+          next.src_hash = hashSrc(next.src);
+          next.stale = false;
+          touched = true;
+        }
+        if (scope !== "dst" && testRx.test(s.src)) {
+          next.src = s.src.replace(subRx, () => replacement);
+          // 与手改原文同一规则：译文还在就算过期
+          next.stale = !!next.dst.trim();
+          touched = true;
+        }
+        if (touched) changed += 1;
+        return touched ? next : s;
+      }),
+    );
+    toast.success(EDITOR.replaced(changed));
+  };
+
   const redo = useCallback(() => {
     const h = history.current;
     const next = h.redo.pop();
@@ -174,7 +257,7 @@ export function EditorPage({ hint }: EditorPageProps) {
     syncHistorySize();
   }, [syncHistorySize]);
 
-  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y / Ctrl+F 查找 / Ctrl+H 替换
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -186,6 +269,14 @@ export function EditorPage({ hint }: EditorPageProps) {
       } else if (key === "y") {
         e.preventDefault();
         redo();
+      } else if (key === "f") {
+        e.preventDefault();
+        setReplaceMode(false);
+        setFindOpen(true);
+      } else if (key === "h") {
+        e.preventDefault();
+        setReplaceMode(true);
+        setFindOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -608,6 +699,17 @@ export function EditorPage({ hint }: EditorPageProps) {
           <Button
             size="sm"
             variant="ghost"
+            icon={<Search className="size-3.5" />}
+            title={EDITOR.findHint}
+            disabled={!segments.length}
+            onClick={() => {
+              setReplaceMode(false);
+              setFindOpen((v) => !v);
+            }}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
             title={showBack ? EDITOR.hideBack : EDITOR.showBack}
             icon={showBack ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
             disabled={!backCount && !showBack}
@@ -627,6 +729,86 @@ export function EditorPage({ hint }: EditorPageProps) {
             {EDITOR.export}
           </Button>
         </div>
+
+        {findOpen ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-panel border border-line bg-bg-surface px-2 py-1.5">
+            <Search className="size-3.5 shrink-0 text-fg-subtle" />
+            <Input
+              autoFocus
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setCursor(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  step(e.shiftKey ? -1 : 1);
+                } else if (e.key === "Escape") {
+                  setFindOpen(false);
+                }
+              }}
+              placeholder={EDITOR.findPlaceholder}
+              className="h-6 w-56 text-tiny"
+            />
+            <Select
+              compact
+              className="w-[96px]"
+              value={scope}
+              onChange={(e) => {
+                setScope(e.target.value as "dst" | "src" | "both");
+                setCursor(0);
+              }}
+              options={[
+                { value: "dst", label: EDITOR.scopeDst },
+                { value: "src", label: EDITOR.scopeSrc },
+                { value: "both", label: EDITOR.scopeBoth },
+              ]}
+            />
+            <span className="min-w-[76px] text-micro text-fg-subtle">
+              {matches.length
+                ? EDITOR.matchPos(cursor + 1, matches.length)
+                : query.trim()
+                  ? EDITOR.noMatch
+                  : ""}
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<ArrowUp className="size-3.5" />}
+              disabled={!matches.length}
+              onClick={() => step(-1)}
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<ArrowDown className="size-3.5" />}
+              disabled={!matches.length}
+              onClick={() => step(1)}
+            />
+            {replaceMode ? (
+              <>
+                <Input
+                  value={replacement}
+                  onChange={(e) => setReplacement(e.target.value)}
+                  placeholder={EDITOR.replacePlaceholder}
+                  className="h-6 w-56 text-tiny"
+                />
+                <Button size="sm" variant="secondary" disabled={!matches.length} onClick={replaceAll}>
+                  {EDITOR.replaceAll}
+                </Button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setFindOpen(false)}
+              title={COMMON.close}
+              className="ml-auto rounded p-1 text-fg-subtle transition-colors duration-120 hover:bg-bg-elevated hover:text-fg"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : null}
 
         <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line bg-bg-surface">
           <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line bg-bg-base/50 px-2">
@@ -690,6 +872,7 @@ export function EditorPage({ hint }: EditorPageProps) {
                         seg={seg}
                         stale={isStale(seg)}
                         showBack={showBack}
+                        highlight={matches.length > 0 && matches[cursor] === item.index}
                         onPatch={(patch) => patchAt(item.index, patch)}
                         onTranslate={() => translateOne(seg, false)}
                         onReverse={() => translateOne(seg, true)}

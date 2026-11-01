@@ -43,6 +43,13 @@ fn openai_creds(cfg: &AppConfig, backend: &str) -> Result<(String, String), Stri
     }
 }
 
+/// 目标语言下拉数据：按后端返回支持的中文显示名。
+/// 语言目录集中在 `text/lang.rs`，前端不写死语言表，加语言只改 Rust 侧。
+#[tauri::command]
+pub fn languages_list(backend: String) -> Vec<String> {
+    crate::providers::supported_target_langs(&backend)
+}
+
 #[tauri::command]
 pub async fn models_list(
     state: State<'_, AppState>,

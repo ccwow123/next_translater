@@ -61,6 +61,7 @@ pub fn run() {
             commands::logs::logs_tail,
             commands::logs::logs_open_dir,
             commands::models::models_list,
+            commands::models::languages_list,
             commands::models::connection_test,
             commands::models::openai_probe,
             commands::translate::translate_start,

@@ -1,67 +1,157 @@
 //! 语言表：界面用中文显示名，接口用语言代码。移植自旧版 `constants.py`。
+//!
+//! 语言目录在这里集中维护：新增一门语言 = 加进 `CATALOG` + 对应家族的代码表。
+//! 前端下拉通过 `languages_list` 命令按当前后端动态拉取，不在前端写死语言表。
 
 pub const AUTO_LANG: &str = "自动检测";
 
-/// 目标语言可选值（源语言额外多一个「自动检测」）
-pub const TARGETS: [&str; 7] = ["中文", "英文", "日文", "韩文", "法文", "德文", "俄文"];
+/// 语言目录：(显示名, 通用代码)。LLM 后端、文件名、兜底映射都用这张表。
+pub const CATALOG: &[(&str, &str)] = &[
+    ("中文", "zh"),
+    ("英文", "en"),
+    ("日文", "ja"),
+    ("韩文", "ko"),
+    ("法文", "fr"),
+    ("德文", "de"),
+    ("俄文", "ru"),
+    ("西班牙文", "es"),
+    ("葡萄牙文", "pt"),
+    ("意大利文", "it"),
+    ("阿拉伯文", "ar"),
+    ("泰文", "th"),
+    ("越南文", "vi"),
+    ("印尼文", "id"),
+    ("土耳其文", "tr"),
+    ("波兰文", "pl"),
+    ("荷兰文", "nl"),
+    ("希腊文", "el"),
+];
 
-/// 显示名 → 语言代码
-pub fn code_of(display: &str) -> &'static str {
-    match display.trim() {
-        "中文" => "zh",
-        "英文" => "en",
-        "日文" => "ja",
-        "韩文" => "ko",
-        "法文" => "fr",
-        "德文" => "de",
-        "俄文" => "ru",
-        AUTO_LANG => "auto",
-        _ => "auto",
-    }
+/// 腾讯 / 阿里云家族的接口代码（与通用代码一致）。列出 = 该家族支持；
+/// 官方语种表不含波兰 / 荷兰 / 希腊，宁可不列也不能让接口报「不支持的语言」。
+pub const API_CODES: &[(&str, &str)] = &[
+    ("中文", "zh"),
+    ("英文", "en"),
+    ("日文", "ja"),
+    ("韩文", "ko"),
+    ("法文", "fr"),
+    ("德文", "de"),
+    ("俄文", "ru"),
+    ("西班牙文", "es"),
+    ("葡萄牙文", "pt"),
+    ("意大利文", "it"),
+    ("阿拉伯文", "ar"),
+    ("泰文", "th"),
+    ("越南文", "vi"),
+    ("印尼文", "id"),
+    ("土耳其文", "tr"),
+];
+
+/// 百度家族（fanyi-api.baidu.com 的 llm / general 两个端点共用官方语种表：
+/// jp / kor / fra / spa / ara / vie…）。通用表不含印尼 / 土耳其。
+pub const BAIDU_CODES: &[(&str, &str)] = &[
+    ("中文", "zh"),
+    ("英文", "en"),
+    ("日文", "jp"),
+    ("韩文", "kor"),
+    ("法文", "fra"),
+    ("德文", "de"),
+    ("俄文", "ru"),
+    ("西班牙文", "spa"),
+    ("葡萄牙文", "pt"),
+    ("意大利文", "it"),
+    ("阿拉伯文", "ara"),
+    ("泰文", "th"),
+    ("越南文", "vie"),
+    ("波兰文", "pl"),
+    ("荷兰文", "nl"),
+    ("希腊文", "el"),
+];
+
+fn lookup(table: &'static [(&'static str, &'static str)], display: &str) -> Option<&'static str> {
+    let d = display.trim();
+    table
+        .iter()
+        .find(|(name, _)| *name == d)
+        .map(|(_, code)| *code)
 }
 
-/// 语言代码 → 显示名（ja / jp 都归到日文）
+fn is_known_display(value: &str) -> bool {
+    CATALOG.iter().any(|(name, _)| *name == value)
+}
+
+/// 显示名 → 通用语言代码（未知 / 自动检测 → auto）
+pub fn code_of(display: &str) -> &'static str {
+    lookup(CATALOG, display).unwrap_or("auto")
+}
+
+/// 语言代码 → 显示名（zh-tw / jp / kor / fra / vie 等别名归一）
 pub fn display_of(code: &str) -> String {
-    match code.trim().to_ascii_lowercase().as_str() {
-        "zh" | "zh-cn" | "zh-tw" => "中文",
-        "en" => "英文",
-        "ja" | "jp" => "日文",
-        "ko" => "韩文",
-        "fr" => "法文",
-        "de" => "德文",
-        "ru" => "俄文",
-        "auto" => AUTO_LANG,
-        other => {
+    let known = match code.trim().to_ascii_lowercase().as_str() {
+        "zh" | "zh-cn" | "zh-tw" => Some("中文"),
+        "en" => Some("英文"),
+        "ja" | "jp" => Some("日文"),
+        "ko" | "kor" => Some("韩文"),
+        "fr" | "fra" => Some("法文"),
+        "de" => Some("德文"),
+        "ru" => Some("俄文"),
+        "es" | "spa" => Some("西班牙文"),
+        "pt" => Some("葡萄牙文"),
+        "it" => Some("意大利文"),
+        "ar" | "ara" => Some("阿拉伯文"),
+        "th" => Some("泰文"),
+        "vi" | "vie" => Some("越南文"),
+        "id" => Some("印尼文"),
+        "tr" => Some("土耳其文"),
+        "pl" => Some("波兰文"),
+        "nl" => Some("荷兰文"),
+        "el" => Some("希腊文"),
+        "auto" => Some(AUTO_LANG),
+        _ => None,
+    };
+    match known {
+        Some(name) => name.to_string(),
+        None => {
+            let d = code.trim();
             // 旧配置里可能直接存的是中文名
-            if TARGETS.contains(&other) || other == AUTO_LANG {
-                return other.to_string();
+            if is_known_display(d) || d == AUTO_LANG {
+                d.to_string()
+            } else {
+                "中文".to_string()
             }
-            "中文"
         }
     }
-    .to_string()
 }
 
 /// 输入可能是代码也可能是显示名，统一成显示名
 pub fn normalize(value: &str) -> String {
-    if TARGETS.contains(&value.trim()) || value.trim() == AUTO_LANG {
-        value.trim().to_string()
+    let v = value.trim();
+    if is_known_display(v) || v == AUTO_LANG {
+        v.to_string()
     } else {
-        display_of(value)
+        display_of(v)
     }
 }
 
-/// 通用的接口语言代码（腾讯 / 阿里 / 彩云都用 ja）
+/// 腾讯 / 阿里云家族的接口代码（未收录的退回通用代码；
+/// 语言列表命令会先按家族过滤，正常不会走到退路）
 pub fn api_code(display: &str) -> &'static str {
-    code_of(display)
+    lookup(API_CODES, display).unwrap_or_else(|| code_of(display))
 }
 
-/// 百度用 jp 表示日文（其余与通用代码一致）
+/// 百度家族的接口代码
 pub fn baidu_code(display: &str) -> &'static str {
-    match code_of(display) {
-        "ja" => "jp",
-        other => other,
-    }
+    lookup(BAIDU_CODES, display).unwrap_or_else(|| code_of(display))
+}
+
+/// 全量目录的目标语言显示名（CATALOG 顺序），LLM 平台用
+pub fn all_displays() -> Vec<String> {
+    CATALOG.iter().map(|(name, _)| name.to_string()).collect()
+}
+
+/// 家族代码表 → 显示名列表（保持表内顺序）
+pub fn displays_of_table(table: &[(&str, &str)]) -> Vec<String> {
+    table.iter().map(|(name, _)| name.to_string()).collect()
 }
 
 /// 导出文件名里用的语言名（旧版命名规则：<原名>-<语言>翻译<扩展名>）
@@ -160,11 +250,28 @@ mod tests {
     fn maps_codes_and_names() {
         assert_eq!(normalize("zh"), "中文");
         assert_eq!(normalize("jp"), "日文");
+        assert_eq!(normalize("vie"), "越南文");
         assert_eq!(normalize("中文"), "中文");
         assert_eq!(normalize("auto"), AUTO_LANG);
         assert_eq!(code_of("日文"), "ja");
+        assert_eq!(code_of("葡萄牙文"), "pt");
         assert_eq!(api_code("日文"), "ja");
+        assert_eq!(api_code("西班牙文"), "es");
         assert_eq!(baidu_code("日文"), "jp");
+        assert_eq!(baidu_code("韩文"), "kor");
+        assert_eq!(baidu_code("法文"), "fra");
+        assert_eq!(display_of("zh-tw"), "中文");
         assert_eq!(for_filename("英文"), "英文");
+    }
+
+    #[test]
+    fn catalog_covers_family_tables() {
+        // 家族表里的每门语言都必须在目录里，语言列表命令才能按显示名过滤
+        for (name, _) in API_CODES.iter().chain(BAIDU_CODES.iter()) {
+            assert!(is_known_display(name), "{name} 不在 CATALOG 里");
+        }
+        // LLM 全量目录不小于任何家族
+        assert!(all_displays().len() >= API_CODES.len());
+        assert!(all_displays().len() >= BAIDU_CODES.len());
     }
 }
