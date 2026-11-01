@@ -1,0 +1,70 @@
+import { useState } from "react";
+import { PageHeader } from "@/components/PageHeader";
+import { SETTINGS } from "@/lib/strings";
+import { cn } from "@/lib/utils";
+import { Appearance } from "./Appearance";
+import { Backends } from "./Backends";
+import { CustomPlatforms } from "./CustomPlatforms";
+import { Help } from "./Help";
+import { Logs } from "./Logs";
+import { Prompts } from "./Prompts";
+
+export interface SettingsPageProps {
+  hint: string;
+}
+
+type SectionKey = "backends" | "platforms" | "prompts" | "appearance" | "logs" | "help";
+
+const SECTIONS: { key: SectionKey; label: string }[] = [
+  { key: "backends", label: SETTINGS.backends },
+  { key: "platforms", label: SETTINGS.platforms },
+  { key: "prompts", label: SETTINGS.prompts },
+  { key: "appearance", label: SETTINGS.appearance },
+  { key: "logs", label: SETTINGS.logs },
+  { key: "help", label: SETTINGS.help },
+];
+
+/** 设置页：左侧二级导航 + 右侧分区内容 */
+export function SettingsPage({ hint }: SettingsPageProps) {
+  const [section, setSection] = useState<SectionKey>("backends");
+
+  return (
+    <>
+      <PageHeader title="设置" hint={hint} />
+
+      <div className="flex min-h-0 flex-1">
+        <nav className="flex w-[132px] shrink-0 flex-col gap-0.5 border-r border-line bg-bg-surface/50 p-2">
+          {SECTIONS.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              onClick={() => setSection(s.key)}
+              className={cn(
+                "rounded-control px-2.5 py-1.5 text-left text-tiny transition-colors duration-120",
+                s.key === section
+                  ? "bg-accent/12 font-medium text-fg"
+                  : "text-fg-muted hover:bg-bg-hover hover:text-fg",
+              )}
+            >
+              {s.label}
+            </button>
+          ))}
+        </nav>
+
+        <div
+          className={cn(
+            "min-h-0 min-w-0 flex-1",
+            section === "logs" ? "overflow-hidden p-3" : "overflow-auto p-4",
+          )}
+        >
+          {section === "backends" ? <Backends /> : null}
+          {section === "platforms" ? <CustomPlatforms /> : null}
+          {section === "prompts" ? <Prompts /> : null}
+          {section === "appearance" ? <Appearance /> : null}
+          {section === "logs" ? <Logs /> : null}
+          {section === "help" ? <Help /> : null}
+        </div>
+      </div>
+    </>
+  );
+}

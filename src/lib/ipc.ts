@@ -1,0 +1,101 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import type {
+  AppConfig,
+  BatchRow,
+  ConfigLoadResult,
+  BatchStartReq,
+  FileEntry,
+  ImportOptions,
+  LegacyPreview,
+  LogLine,
+  Segment,
+  SegmentMode,
+  TestResult,
+  TranslateStartReq,
+} from "./types";
+
+/** Tauri 未就绪时的统一错误，避免每次调用都炸出未捕获 promise */
+function fail<T>(cmd: string): Promise<T> {
+  return Promise.reject(new Error(`后端未就绪：${cmd}`));
+}
+
+const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (!inTauri()) return fail<T>(cmd);
+  return invoke<T>(cmd, args);
+}
+
+export const ipc = {
+  /* ── 配置 ─────────────────────────────────────────── */
+  configLoad: () => call<ConfigLoadResult>("config_load"),
+  configSave: (config: AppConfig) => call<void>("config_save", { config }),
+  configImportPreview: () => call<LegacyPreview | null>("config_import_preview"),
+  configImport: (options: ImportOptions) =>
+    call<{ config: AppConfig; imported: number }>("config_import", { options }),
+  configDismissLegacy: () => call<void>("config_dismiss_legacy"),
+
+  /* ── 翻译 ─────────────────────────────────────────── */
+  translateStart: (req: TranslateStartReq) => call<number>("translate_start", { req }),
+  translateCancel: (job: number) => call<void>("translate_cancel", { job }),
+
+  /* ── 文件 ─────────────────────────────────────────── */
+  fileRead: (path: string) => call<{ path: string; text: string }>("file_read", { path }),
+  fileWrite: (path: string, text: string) => call<void>("file_write", { path, text }),
+  desktopReportPath: () => call<string>("desktop_report_path"),
+
+  /** 选文件：走官方 dialog 插件（渲染进程侧调用，无需额外 Rust 命令） */
+  pickOpenFile: (extensions: string[] = ["md", "markdown", "txt", "text", "json"]) =>
+    open({ multiple: false, directory: false, filters: [{ name: "文本文件", extensions }] })
+      .then((p) => (typeof p === "string" ? p : null))
+      .catch(() => null),
+
+  pickOpenFiles: (extensions: string[] = ["md", "markdown", "txt", "text", "json"]) =>
+    open({ multiple: true, directory: false, filters: [{ name: "文本文件", extensions }] })
+      .then((p) => (Array.isArray(p) ? p : p ? [p] : []))
+      .catch(() => []),
+
+  pickSaveFile: (defaultPath: string) =>
+    save({ defaultPath })
+      .then((p) => (typeof p === "string" ? p : null))
+      .catch(() => null),
+
+  pickDirectory: () =>
+    open({ directory: true, multiple: false })
+      .then((p) => (typeof p === "string" ? p : null))
+      .catch(() => null),
+
+  /* ── 模型与连通性 ─────────────────────────────────── */
+  modelsList: (backend: string) => call<string[]>("models_list", { backend }),
+  connectionTest: (backend: string) => call<TestResult>("connection_test", { backend }),
+
+  /* ── 批量 ─────────────────────────────────────────── */
+  batchScan: (inputs: string[]) => call<FileEntry[]>("batch_scan", { inputs }),
+  batchStart: (req: BatchStartReq) => call<number>("batch_start", { req }),
+  batchPause: (job: number) => call<void>("batch_pause", { job }),
+  batchResume: (job: number) => call<void>("batch_resume", { job }),
+  batchCancel: (job: number) => call<void>("batch_cancel", { job }),
+  batchRows: (job: number) => call<BatchRow[]>("batch_rows", { job }),
+
+  /* ── 双向编辑 ─────────────────────────────────────── */
+  editorRead: (paths: string[]) =>
+    call<{ src: string; dst: string; by_sentence: boolean }>("editor_read", { paths }),
+  editorSegment: (src: string, dst: string, bySentence: boolean) =>
+    call<Segment[]>("editor_segment", { src, dst, bySentence }),
+  editorTranslateOne: (req: {
+    text: string;
+    backend: string;
+    from: string;
+    to: string;
+    system: string;
+    max_tokens: number;
+    retry: number;
+  }) => call<string>("editor_translate_one", { req }),
+  editorExport: (path: string, segments: { src: string; dst: string }[]) =>
+    call<void>("editor_export", { path, segments }),
+
+  /* ── 日志 ─────────────────────────────────────────── */
+  logsTail: (n: number) => call<LogLine[]>("logs_tail", { n }),
+  logsOpenDir: () => call<void>("logs_open_dir"),
+};

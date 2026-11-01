@@ -1,0 +1,311 @@
+import {
+  AlertTriangle,
+  ArrowRight,
+  Copy,
+  Eraser,
+  FileDown,
+  FileText,
+  StopCircle,
+} from "lucide-react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BackendSelect, LangPair } from "@/components/BackendSelect";
+import { PageHeader } from "@/components/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { toast } from "@/components/ui/Toast";
+import { isTauri, onEvent, rafThrottle } from "@/lib/events";
+import { ipc } from "@/lib/ipc";
+import { TRANSLATE } from "@/lib/strings";
+import type { TranslateDonePayload } from "@/lib/types";
+import { useConfig } from "@/store/config";
+import { useUi } from "@/store/ui";
+
+export interface TranslatePageProps {
+  hint: string;
+}
+
+interface ProgressEvt {
+  job: number;
+  done: number;
+  total: number;
+}
+interface BlockEvt {
+  job: number;
+  index: number;
+  text: string;
+}
+
+/** 单文件翻译：输入输出各占一半，中间是操作条 */
+export function TranslatePage({ hint }: TranslatePageProps) {
+  const inRef = useRef<HTMLTextAreaElement>(null);
+  const outRef = useRef<HTMLTextAreaElement>(null);
+  const bufRef = useRef<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState<number | null>(null);
+  const [exportMode, setExportMode] = useState(false);
+  const [chars, setChars] = useState(0);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+
+  const setStatus = useUi((s) => s.setStatus);
+  const setProgress = useUi((s) => s.setProgress);
+  const config = useConfig((s) => s.config);
+
+  const paint = useCallback(() => {
+    if (outRef.current) outRef.current.value = bufRef.current.join("\n");
+  }, []);
+
+  const flush = useRef(rafThrottle(paint)).current;
+
+  const loadPath = useCallback(
+    async (path: string) => {
+      const file = await ipc.fileRead(path).catch((e) => {
+        toast.error(`读取失败：${String(e)}`);
+        return null;
+      });
+      if (!file) return;
+      if (inRef.current) inRef.current.value = file.text;
+      setChars(file.text.length);
+      setStatus(`已载入 ${file.path.split(/[\\/]/).pop()}`, "ok");
+    },
+    [setStatus],
+  );
+
+  // 事件订阅
+  useEffect(() => {
+    const offProgress = onEvent<ProgressEvt>("translate://progress", (p) => {
+      setProgress({ done: p.done, total: p.total });
+    });
+    const offBlock = onEvent<BlockEvt>("translate://block", (b) => {
+      bufRef.current[b.index] = b.text;
+      flush();
+    });
+    const offDone = onEvent<TranslateDonePayload>("translate://done", (d) => {
+      bufRef.current = d.text.split("\n");
+      paint();
+      setWarnings(d.warnings);
+      setBusy(false);
+      setJob(null);
+      setProgress(null);
+      setStatus(d.warnings.length ? "翻译完成，但段落数不一致" : "翻译完成", d.warnings.length ? "error" : "ok");
+    });
+    const offError = onEvent<{ job: number; message: string }>("translate://error", (e) => {
+      setBusy(false);
+      setJob(null);
+      setProgress(null);
+      setStatus(e.message, "error");
+      toast.error(e.message);
+    });
+    const offCancel = onEvent<{ job: number }>("translate://cancelled", () => {
+      setBusy(false);
+      setJob(null);
+      setProgress(null);
+      setStatus("已取消，进度已保存，可再次翻译续上", "idle");
+    });
+
+    return () => {
+      offProgress();
+      offBlock();
+      offDone();
+      offError();
+      offCancel();
+    };
+  }, [paint, flush, setProgress, setStatus]);
+
+  // 拖拽载入
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWebview()
+      .onDragDropEvent((e) => {
+        if (e.payload.type === "over") setDragging(true);
+        else if (e.payload.type === "leave") setDragging(false);
+        else if (e.payload.type === "drop") {
+          setDragging(false);
+          const first = e.payload.paths[0];
+          if (first) void loadPath(first);
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => unlisten?.();
+  }, [loadPath]);
+
+  const start = async () => {
+    const text = inRef.current?.value ?? "";
+    if (!text.trim()) {
+      toast.error(TRANSLATE.emptyInput);
+      return;
+    }
+    const exportPath = exportMode
+      ? await ipc.pickSaveFile(`${TRANSLATE.saveAsDefault}`)
+      : null;
+    if (exportMode && !exportPath) return;
+
+    bufRef.current = [];
+    paint();
+    setWarnings([]);
+    setBusy(true);
+    setProgress({ done: 0, total: 1 });
+    setStatus("翻译中…", "busy");
+
+    await ipc
+      .translateStart({
+        text,
+        backend: config.backend as never,
+        from: config.from,
+        to: config.to,
+        system: config.system,
+        max_tokens: config.max_tokens,
+        retry: config.retry,
+        export_path: exportPath,
+        resume: true,
+      })
+      .then((id) => setJob(id))
+      .catch((e) => {
+        setBusy(false);
+        setProgress(null);
+        setStatus(String(e), "error");
+        toast.error(String(e));
+      });
+  };
+
+  const cancel = async () => {
+    if (job === null) return;
+    await ipc.translateCancel(job).catch((e) => console.error(e));
+  };
+
+  const copyOut = async () => {
+    await navigator.clipboard.writeText(outRef.current?.value ?? "");
+    toast.success("已复制译文");
+  };
+
+  const saveOut = async () => {
+    const path = await ipc.pickSaveFile(TRANSLATE.saveAsDefault);
+    if (!path) return;
+    await ipc
+      .fileWrite(path, outRef.current?.value ?? "")
+      .then(() => {
+        toast.success("已保存");
+        setStatus(`已保存到 ${path}`, "ok");
+      })
+      .catch((e) => toast.error(String(e)));
+  };
+
+  return (
+    <>
+      <PageHeader title="翻译" hint={hint}>
+        <BackendSelect />
+        <LangPair />
+      </PageHeader>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+        <section className="relative flex min-h-0 flex-[1.1] flex-col overflow-hidden rounded-panel border border-line bg-bg-surface">
+          <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-line px-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<FileText className="size-3.5" />}
+              onClick={async () => {
+                const p = await ipc.pickOpenFile();
+                if (p) await loadPath(p);
+              }}
+            >
+              {TRANSLATE.loadFile}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Eraser className="size-3.5" />}
+              onClick={() => {
+                if (inRef.current) inRef.current.value = "";
+                setChars(0);
+              }}
+            >
+              {TRANSLATE.clear}
+            </Button>
+            <span className="ml-auto font-mono text-[11px] text-fg-subtle">
+              {chars} {TRANSLATE.chars}
+            </span>
+          </div>
+          <textarea
+            ref={inRef}
+            onInput={() => setChars(inRef.current?.value.length ?? 0)}
+            spellCheck={false}
+            placeholder={TRANSLATE.inputPlaceholder}
+            className="min-h-0 w-full flex-1 resize-none bg-transparent px-3 py-2.5 text-body leading-[1.65] text-fg outline-none placeholder:text-fg-subtle"
+          />
+          {dragging ? (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-panel border-2 border-dashed border-accent/60 bg-accent/8">
+              <span className="text-tiny text-accent">{TRANSLATE.dragging}</span>
+            </div>
+          ) : null}
+        </section>
+
+        <div className="flex shrink-0 items-center gap-2 px-1">
+          <Button
+            variant="primary"
+            icon={busy ? undefined : <ArrowRight className="size-3.5" />}
+            loading={busy}
+            onClick={start}
+          >
+            {TRANSLATE.start}
+          </Button>
+          {busy ? (
+            <Button variant="danger" icon={<StopCircle className="size-3.5" />} onClick={cancel}>
+              {TRANSLATE.cancel}
+            </Button>
+          ) : null}
+
+          <label className="ml-1 flex cursor-pointer items-center gap-1.5 text-tiny text-fg-muted">
+            <input
+              type="checkbox"
+              checked={exportMode}
+              onChange={(e) => setExportMode(e.target.checked)}
+              className="size-3 accent-[rgb(var(--accent))]"
+            />
+            {TRANSLATE.exportOn}
+          </label>
+
+          <span className="ml-auto flex items-center gap-1.5">
+            <span className="text-tiny text-fg-subtle">{TRANSLATE.resumeOn}</span>
+            <Button size="sm" variant="ghost" icon={<Copy className="size-3.5" />} onClick={copyOut}>
+              {TRANSLATE.copy}
+            </Button>
+          </span>
+        </div>
+
+        <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line bg-bg-surface">
+          <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-line px-2">
+            <span className="text-tiny font-medium text-fg-muted">译文</span>
+            <span className="ml-auto">
+              <Button size="sm" variant="ghost" icon={<FileDown className="size-3.5" />} onClick={saveOut}>
+                {TRANSLATE.saveAs}
+              </Button>
+            </span>
+          </div>
+          <textarea
+            ref={outRef}
+            readOnly
+            spellCheck={false}
+            placeholder={TRANSLATE.outputPlaceholder}
+            className="min-h-0 w-full flex-1 resize-none bg-transparent px-3 py-2.5 text-body leading-[1.65] text-fg outline-none placeholder:text-fg-subtle"
+          />
+          {warnings.length > 0 ? (
+            <div className="flex shrink-0 items-start gap-2 border-t border-line bg-warn/8 px-3 py-2">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />
+              <div className="flex flex-col gap-0.5">
+                {warnings.map((w) => (
+                  <span key={w} className="text-tiny leading-relaxed text-warn">
+                    {w}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </section>
+      </div>
+    </>
+  );
+}
