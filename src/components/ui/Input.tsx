@@ -40,7 +40,8 @@ export function Input({
 
       <div
         className={cn(
-          "group flex h-8 items-center gap-1 rounded-control border bg-bg-base px-2.5",
+          "group flex h-8 min-h-[calc(32px*var(--font-scale,1))] items-center gap-1",
+          "rounded-control border bg-bg-base px-2.5",
           "transition-colors duration-120",
           error
             ? "border-danger/60"

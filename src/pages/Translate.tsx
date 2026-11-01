@@ -225,7 +225,7 @@ export function TranslatePage({ hint }: TranslatePageProps) {
             >
               {TRANSLATE.clear}
             </Button>
-            <span className="ml-auto font-mono text-[11px] text-fg-subtle">
+            <span className="ml-auto font-mono text-micro text-fg-subtle">
               {chars} {TRANSLATE.chars}
             </span>
           </div>

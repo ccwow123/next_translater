@@ -56,14 +56,14 @@ export function Sidebar({ active, onChange }: SidebarProps) {
                 className={cn("size-[18px] transition-colors duration-120", isActive && "text-accent")}
                 strokeWidth={1.9}
               />
-              <span className="text-[11px] font-medium leading-none">{page.label}</span>
+              <span className="text-micro font-medium leading-none">{page.label}</span>
             </button>
           );
         })}
       </nav>
 
       <div className="shrink-0 px-2 pb-2.5 text-center">
-        <span className="font-mono text-[10px] tracking-tight text-fg-subtle">v{APP.version}</span>
+        <span className="font-mono text-nano tracking-tight text-fg-subtle">v{APP.version}</span>
       </div>
     </aside>
   );

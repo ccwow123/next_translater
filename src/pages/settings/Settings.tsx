@@ -33,7 +33,8 @@ export function SettingsPage({ hint }: SettingsPageProps) {
       <PageHeader title="设置" hint={hint} />
 
       <div className="flex min-h-0 flex-1">
-        <nav className="flex w-[132px] shrink-0 flex-col gap-0.5 border-r border-line bg-bg-surface/50 p-2">
+        {/* 导航宽度跟着字号走，130% 时「提示词与质量」这类标签不至于折行 */}
+        <nav className="flex w-[calc(132px*var(--font-scale,1))] shrink-0 flex-col gap-0.5 border-r border-line bg-bg-surface/50 p-2">
           {SECTIONS.map((s) => (
             <button
               key={s.key}

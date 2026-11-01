@@ -38,7 +38,7 @@ export function Tabs({ items, value, onChange, variant = "segmented", className 
               {it.icon}
               {it.label}
               {typeof it.count === "number" ? (
-                <span className="rounded-full bg-bg-elevated px-1.5 text-[11px] text-fg-subtle">
+                <span className="rounded-full bg-bg-elevated px-1.5 text-micro text-fg-subtle">
                   {it.count}
                 </span>
               ) : null}
@@ -73,7 +73,7 @@ export function Tabs({ items, value, onChange, variant = "segmented", className 
             {it.icon}
             {it.label}
             {typeof it.count === "number" ? (
-              <span className="text-[11px] text-fg-subtle">{it.count}</span>
+              <span className="text-micro text-fg-subtle">{it.count}</span>
             ) : null}
           </button>
         );

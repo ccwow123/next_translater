@@ -46,14 +46,17 @@ export function Select({
         className={cn(
           "relative flex items-center rounded-control border border-line bg-bg-base",
           "transition-colors duration-120 hover:border-line-strong focus-within:border-accent/70",
-          compact ? "h-7" : "h-8",
+          // h-* 给 select 的 h-full 一个确定高度，min-h-* 让字号放大时整体长高
+          compact
+            ? "h-7 min-h-[calc(28px*var(--font-scale,1))]"
+            : "h-8 min-h-[calc(32px*var(--font-scale,1))]",
           className,
         )}
       >
         <select
           id={selectId}
           className={cn(
-            "h-full w-full cursor-pointer appearance-none bg-transparent pl-2.5 pr-7 text-body text-fg outline-none",
+            "h-full w-full cursor-pointer appearance-none bg-bg-base pl-2.5 pr-7 text-body text-fg outline-none",
             "disabled:cursor-not-allowed disabled:text-fg-subtle",
           )}
           {...rest}

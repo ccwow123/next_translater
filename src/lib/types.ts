@@ -18,12 +18,14 @@ export interface BaiduConfig {
   mode: BaiduMode;
 }
 
+/** 已废弃：内置的硅基流动后端并入 custom_platforms，字段仅用于读旧配置并迁移 */
 export interface SiliconflowConfig {
   api_key: string;
   base_url: string;
   model: string;
 }
 
+/** 已废弃：内置的 LM Studio 后端并入 custom_platforms，字段仅用于读旧配置并迁移 */
 export interface LmStudioConfig {
   base_url: string;
   model: string;
@@ -46,7 +48,9 @@ export interface CaiyunConfig {
 
 export interface Providers {
   baidu: BaiduConfig;
+  /** 已废弃，仅保留磁盘契约；启动时会被物化成 custom_platforms 并清空 */
   siliconflow: SiliconflowConfig;
+  /** 已废弃，同上 */
   lmstudio: LmStudioConfig;
   tencent: TencentConfig;
   alicloud: AliyunConfig;
@@ -75,6 +79,8 @@ export interface AppConfig {
   to: string;
   theme: Theme;
   accent: Accent;
+  /** 界面字号百分比，85 ~ 130，100 为基准；写 CSS 变量 --font-scale */
+  font_scale: number;
   max_tokens: number;
   retry: number;
   parallel: number;
@@ -82,7 +88,7 @@ export interface AppConfig {
   window: WindowState;
   providers: Providers;
   custom_platforms: CustomPlatform[];
-  /** 键为 "siliconflow" / "lmstudio" / "custom:<平台名>" */
+  /** 键为 "custom:<平台名>" */
   models: Record<string, string[]>;
   legacy_imported: boolean;
 }
@@ -93,15 +99,8 @@ export interface ConfigLoadResult {
   decrypt_failures: string[];
 }
 
-/** 后端标识：内置 6 个 + 自定义平台的 "custom:<名称>" */
-export type BackendId =
-  | "baidu"
-  | "tencent"
-  | "alicloud"
-  | "caiyun"
-  | "siliconflow"
-  | "lmstudio"
-  | `custom:${string}`;
+/** 后端标识：4 个专用翻译 API + 用户自建 OpenAI 平台的 "custom:<名称>" */
+export type BackendId = "baidu" | "tencent" | "alicloud" | "caiyun" | `custom:${string}`;
 
 /** 旧配置导入预览：只描述"有什么"，不携带密钥明文 */
 export interface LegacyPreviewField {
@@ -137,6 +136,11 @@ export interface TestResult {
   ok: boolean;
   message: string;
   latency_ms: number;
+}
+
+/** openai_probe 的返回：连通性 + 拉到的模型列表 */
+export interface ProbeResult extends TestResult {
+  models: string[];
 }
 
 export interface FileEntry {

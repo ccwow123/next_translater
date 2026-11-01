@@ -16,9 +16,10 @@ const VARIANTS: Record<Variant, string> = {
   subtle: "bg-accent/12 text-accent hover:bg-accent/20",
 };
 
+/** 高度随 --font-scale 走，字号调大时按钮跟着长高，避免文字贴边 */
 const SIZES: Record<Size, string> = {
-  sm: "h-7 px-2.5 text-tiny rounded-control",
-  md: "h-8 px-3 text-body rounded-control",
+  sm: "min-h-[calc(28px*var(--font-scale,1))] px-2.5 text-tiny rounded-control",
+  md: "min-h-[calc(32px*var(--font-scale,1))] px-3 text-body rounded-control",
 };
 
 export interface ButtonProps extends Omit<ComponentProps<"button">, "children"> {
@@ -76,7 +77,13 @@ export function IconButton({
     <Button
       variant={variant}
       size={size}
-      className={cn("!px-0", size === "sm" ? "w-7" : "w-8", className)}
+      className={cn(
+        "!px-0",
+        size === "sm"
+          ? "min-w-[calc(28px*var(--font-scale,1))]"
+          : "min-w-[calc(32px*var(--font-scale,1))]",
+        className,
+      )}
       {...rest}
     >
       {children}

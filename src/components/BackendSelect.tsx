@@ -3,7 +3,7 @@ import { BACKEND, LANG } from "@/lib/strings";
 import type { BackendId } from "@/lib/types";
 import { useConfig } from "@/store/config";
 
-const LLM = ["siliconflow", "lmstudio"] as const;
+/** 仅剩专用翻译 API；OpenAI 兼容的大模型后端全部走自定义平台 */
 const API = ["baidu", "tencent", "alicloud", "caiyun"] as const;
 
 export interface BackendSelectProps {
@@ -11,7 +11,7 @@ export interface BackendSelectProps {
   className?: string;
 }
 
-/** 全局后端下拉：LLM 组 + 专用 API 组 + 用户自定义平台组 */
+/** 全局后端下拉：专用 API 组 + 用户自建 OpenAI 平台组 */
 export function BackendSelect({ compact = true, className }: BackendSelectProps) {
   const backend = useConfig((s) => s.config.backend);
   const platforms = useConfig((s) => s.config.custom_platforms);
@@ -26,19 +26,17 @@ export function BackendSelect({ compact = true, className }: BackendSelectProps)
       value={backend}
       onChange={(e) => patch({ backend: e.target.value as BackendId })}
       groups={[
-        { label: BACKEND.groupLlm, options: LLM.map((id) => ({ value: id, label: label(id) })) },
         { label: BACKEND.groupApi, options: API.map((id) => ({ value: id, label: label(id) })) },
-        ...(platforms.length > 0
-          ? [
-              {
-                label: "── 自定义平台 ──",
-                options: platforms.map((p) => ({
+        {
+          label: BACKEND.groupPlatform,
+          options:
+            platforms.length > 0
+              ? platforms.map((p) => ({
                   value: `custom:${p.name}`,
                   label: BACKEND.customPrefix + p.name,
-                })),
-              },
-            ]
-          : []),
+                }))
+              : [{ value: "__empty__", label: "（还没有平台，去设置里新增）", disabled: true }],
+        },
       ]}
     />
   );

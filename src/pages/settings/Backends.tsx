@@ -1,4 +1,4 @@
-import { PlugZap, RefreshCw } from "lucide-react";
+import { PlugZap } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -61,61 +61,31 @@ function TestButton({ backend }: { backend: string }) {
   );
 }
 
-function ModelRow({ backend, value }: { backend: string; value: string }) {
-  const models = useConfig((s) => s.config.models[backend] ?? []);
-  const patchProvider = useConfig((s) => s.patchProvider);
-
-  const fetchModels = async () => {
-    await ipc
-      .modelsList(backend)
-      .then((list) => {
-        if (!list.length) {
-          toast.info("该后端没有返回模型列表");
-          return;
-        }
-        const cfg = useConfig.getState().config;
-        useConfig.setState({
-          config: { ...cfg, models: { ...cfg.models, [backend]: list } },
-          dirty: true,
-        });
-        toast.success(`已获取 ${list.length} 个模型`);
-      })
-      .catch((e) => toast.error(String(e)));
-  };
-
-  const onPick = (v: string) => {
-    if (backend === "siliconflow") patchProvider("siliconflow", { model: v });
-    if (backend === "lmstudio") patchProvider("lmstudio", { model: v });
-  };
+/** 大模型后端已整体并入「OpenAI 平台」，这里只留一条去那边配置的引导 */
+function PlatformHint() {
+  const count = useConfig((s) => s.config.custom_platforms.length);
 
   return (
-    <div className="col-span-2 flex items-end gap-2">
-      <div className="min-w-0 flex-1">
-        {models.length > 0 ? (
-          <Select
-            label="模型"
-            value={value}
-            onChange={(e) => onPick(e.target.value)}
-            options={models.map((m) => ({ value: m, label: m }))}
-          />
-        ) : (
-          <Input
-            label="模型"
-            value={value}
-            onChange={(e) => onPick(e.target.value)}
-            placeholder="点右侧按钮拉取，或手填模型 id"
-          />
-        )}
-      </div>
-      <Button
-        size="md"
-        variant="secondary"
-        icon={<RefreshCw className="size-3.5" />}
-        onClick={fetchModels}
-      >
-        {SETTINGS.fetchModels}
-      </Button>
-    </div>
+    <section className="rounded-panel border border-line bg-bg-surface p-3.5">
+      <header className="flex items-start gap-2">
+        <span
+          className={cn(
+            "mt-1.5 size-1.5 shrink-0 rounded-full",
+            count > 0 ? "bg-success" : "bg-fg-subtle/50",
+          )}
+        />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-section text-fg">大模型后端已并入「{SETTINGS.platforms}」</h3>
+          <p className="mt-0.5 text-tiny leading-relaxed text-fg-subtle">
+            硅基流动、LM Studio 本地，以及 DeepSeek、智谱、通义千问等任何 OpenAI 兼容服务，
+            统一在左侧「{SETTINGS.platforms}」里新增，可以直接测试连接并拉取模型列表。
+          </p>
+          <p className="mt-1 text-tiny text-fg-muted">
+            {count > 0 ? `当前已有 ${count} 个平台。` : "目前还没有平台，去左侧新增一个就能用。"}
+          </p>
+        </div>
+      </header>
+    </section>
   );
 }
 
@@ -125,43 +95,7 @@ export function Backends() {
 
   return (
     <div className="flex max-w-[720px] flex-col gap-2.5">
-      <Card
-        title={BACKEND.siliconflow}
-        desc="OpenAI 兼容协议，默认地址可用；模型可自动拉取。"
-        ready={!!p.siliconflow.api_key}
-        footer={<TestButton backend="siliconflow" />}
-      >
-        <Input
-          className="col-span-2"
-          label="API Key"
-          secret
-          value={p.siliconflow.api_key}
-          onChange={(e) => patch("siliconflow", { api_key: e.target.value })}
-          placeholder="sk-..."
-        />
-        <Input
-          className="col-span-2"
-          label="接口地址"
-          value={p.siliconflow.base_url}
-          onChange={(e) => patch("siliconflow", { base_url: e.target.value })}
-        />
-        <ModelRow backend="siliconflow" value={p.siliconflow.model} />
-      </Card>
-
-      <Card
-        title={BACKEND.lmstudio}
-        desc="本地推理服务，默认端口 1234，不需要密钥。"
-        ready={!!p.lmstudio.base_url}
-        footer={<TestButton backend="lmstudio" />}
-      >
-        <Input
-          className="col-span-2"
-          label="接口地址"
-          value={p.lmstudio.base_url}
-          onChange={(e) => patch("lmstudio", { base_url: e.target.value })}
-        />
-        <ModelRow backend="lmstudio" value={p.lmstudio.model} />
-      </Card>
+      <PlatformHint />
 
       <Card
         title={BACKEND.baidu}

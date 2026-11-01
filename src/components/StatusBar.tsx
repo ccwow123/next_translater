@@ -56,7 +56,7 @@ export function StatusBar() {
               style={{ width: `${pct}%` }}
             />
           </span>
-          <span className="font-mono text-[11px] text-fg-subtle">
+          <span className="font-mono text-micro text-fg-subtle">
             {progress!.done}/{progress!.total}
           </span>
         </span>

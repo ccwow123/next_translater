@@ -8,20 +8,23 @@ import { useConfig } from "@/store/config";
 const USAGE = `【一、功能简介】
 自由翻译器是一款多功能翻译工具，支持多种翻译后端，可实时翻译、批量翻译、编辑译文与反翻译并保存。
 
-  · 翻译后端：硅基流动、LM Studio 本地、百度翻译、腾讯云机器翻译、
-             阿里云机器翻译、彩云小译，以及任意自定义 OpenAI 兼容接口。
+  · 翻译后端：专用翻译 API（百度翻译、腾讯云机器翻译、阿里云机器翻译、彩云小译）
+             与「OpenAI 平台」两大类；硅基流动、LM Studio 本地、DeepSeek 等
+             OpenAI 兼容服务都在「设置 → OpenAI 平台」里自建，可测连接并拉模型。
   · 核心能力：单文件翻译、批量翻译、断点续传、Markdown 排版保留、
              翻译报告、拖拽加载、双向编辑与反翻译。
 
 【二、基本翻译（单文件）】
 1. 左侧选「翻译」，点「从文件加载」选择文件，或直接把文件拖进窗口。
-2. 顶部选择翻译后端、源语言 / 目标语言；后端参数在「设置 → 翻译后端」里填。
+2. 顶部选择翻译后端、源语言 / 目标语言；专用 API 在「设置 → 翻译后端」里填，
+   OpenAI 兼容的大模型在「设置 → OpenAI 平台」里填。
 3. 点「翻译」结果只在输出区显示；勾上「翻译并导出」则按
    「原文件名-目标语言翻译.原扩展名」保存到原目录。
 4. 需要人工调整时，去「双向编辑」对照原文与译文修改，再导出。
 
 【三、反翻译】
 在「双向编辑」里可对译文执行反向翻译（译文→原文），用来核对 AI 是否忠实还原内容。
+「双向编辑」页同样支持拖拽：拖入 1 个文件当原文，拖入 2 个则第一个当原文、第二个当译文配对。
 
 【四、批量翻译】
 1. 左侧选「批量」，点「选择文件夹」读取其中全部文本文件（.md / .txt / .json 等），
@@ -82,11 +85,11 @@ export function Help() {
           <dt className="text-fg-subtle">应用</dt>
           <dd className="text-fg">{APP.name}</dd>
           <dt className="text-fg-subtle">版本</dt>
-          <dd className="font-mono text-[12px] text-fg">v{APP.version}（Tauri 2）</dd>
+          <dd className="font-mono text-code text-fg">v{APP.version}（Tauri 2）</dd>
           <dt className="text-fg-subtle">可执行文件</dt>
-          <dd className="font-mono text-[12px] text-fg">{APP.exeName}</dd>
+          <dd className="font-mono text-code text-fg">{APP.exeName}</dd>
           <dt className="text-fg-subtle">配置目录</dt>
-          <dd className="font-mono text-[12px] text-fg-muted">%APPDATA%\com.files.next-translater</dd>
+          <dd className="font-mono text-code text-fg-muted">%APPDATA%\com.files.next-translater</dd>
         </dl>
       </section>
     </div>

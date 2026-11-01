@@ -4,13 +4,25 @@ import type { Accent, AppConfig, Theme } from "@/lib/types";
 
 const ACCENTS: Accent[] = ["blue", "violet", "teal", "amber", "rose"];
 
+/** 界面字号百分比的可调区间与默认值，设置页滑块与 CSS 变量共用 */
+export const FONT_SCALE_MIN = 85;
+export const FONT_SCALE_MAX = 130;
+export const FONT_SCALE_DEFAULT = 100;
+
+/** 把任意输入钳制成合法的百分数，NaN / 0 / undefined 一律回默认值 */
+export function clampFontScale(v: number | undefined | null): number {
+  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return FONT_SCALE_DEFAULT;
+  return Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, Math.round(v)));
+}
+
 export const DEFAULT_CONFIG: AppConfig = {
   version: 3,
-  backend: "siliconflow",
+  backend: "baidu",
   from: "自动检测",
   to: "中文",
   theme: "dark",
   accent: "blue",
+  font_scale: FONT_SCALE_DEFAULT,
   max_tokens: 4096,
   retry: 2,
   parallel: 3,
@@ -33,8 +45,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   legacy_imported: false,
 };
 
-/** 把主题与强调色写到 <html> 上，纯 CSS 变量切换，无重渲染 */
-export function applyAppearance(theme: Theme, accent: Accent) {
+/** 把主题、强调色与字号倍率写到 <html> 上，纯 CSS 变量切换，无重渲染 */
+export function applyAppearance(theme: Theme, accent: Accent, fontScale: number) {
   const root = document.documentElement;
   const resolved =
     theme === "system"
@@ -47,6 +59,7 @@ export function applyAppearance(theme: Theme, accent: Accent) {
   root.classList.toggle("dark", resolved === "dark");
   root.dataset.accent = ACCENTS.includes(accent) ? accent : "blue";
   root.dataset.themeMode = theme;
+  root.style.setProperty("--font-scale", String(clampFontScale(fontScale) / 100));
 }
 
 let systemWatcher: MediaQueryList | null = null;
@@ -57,7 +70,9 @@ function watchSystemTheme(get: () => ConfigState) {
   systemWatcher = window.matchMedia("(prefers-color-scheme: light)");
   systemWatcher.addEventListener("change", () => {
     const { config } = get();
-    if (config.theme === "system") applyAppearance("system", config.accent);
+    if (config.theme === "system") {
+      applyAppearance("system", config.accent, config.font_scale);
+    }
   });
 }
 
@@ -97,7 +112,7 @@ export const useConfig = create<ConfigState>((set, get) => ({
     if (res.decrypt_failures?.length) {
       console.error("[config] 以下密钥解密失败，需要重填：", res.decrypt_failures);
     }
-    applyAppearance(cfg.theme, cfg.accent);
+    applyAppearance(cfg.theme, cfg.accent, cfg.font_scale);
     watchSystemTheme(get);
     set({ config: cfg, loaded: true, dirty: false });
 
@@ -111,7 +126,9 @@ export const useConfig = create<ConfigState>((set, get) => ({
   patch: (p) => {
     const next = { ...get().config, ...p };
     set({ config: next, dirty: true });
-    if (p.theme || p.accent) applyAppearance(next.theme, next.accent);
+    if (p.theme || p.accent || p.font_scale !== undefined) {
+      applyAppearance(next.theme, next.accent, next.font_scale);
+    }
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => void get().save(), 400);
   },

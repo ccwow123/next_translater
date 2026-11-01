@@ -28,11 +28,12 @@ export const BACKEND = {
   tencent: "腾讯云机器翻译",
   alicloud: "阿里云机器翻译",
   caiyun: "彩云小译",
+  /** 仅用于兜底显示旧配置里的后端 id，界面上已不再作为可选项 */
   siliconflow: "硅基流动",
   lmstudio: "LM Studio 本地",
-  customPrefix: "自定义·",
-  groupLlm: "── LLM 对话模型 ──",
+  customPrefix: "OpenAI·",
   groupApi: "── 专用翻译 API ──",
+  groupPlatform: "── OpenAI 平台 ──",
 } as const;
 
 export const TRANSLATE = {
@@ -96,7 +97,8 @@ export const EDITOR = {
   deleteRow: "删除本段",
   translateOne: "翻译本段",
   reverseOne: "反向翻译本段",
-  empty: "加载一个文件后开始分段；也可以直接粘贴文本再点分段。",
+  empty: "加载一个文件后开始分段；也可以把文件直接拖进这个窗口（拖两个即原文+译文配对）。",
+  dragging: "松开鼠标载入文件（拖两个即原文+译文配对）",
   colIndex: "#",
   colSource: "原文",
   colTarget: "译文",
@@ -108,7 +110,7 @@ export const EDITOR = {
 
 export const SETTINGS = {
   backends: "翻译后端",
-  platforms: "自定义平台",
+  platforms: "OpenAI 平台",
   prompts: "提示词与质量",
   appearance: "外观",
   logs: "日志",
@@ -116,6 +118,7 @@ export const SETTINGS = {
   testConnection: "测试连接",
   testing: "测试中…",
   fetchModels: "获取模型",
+  fetching: "获取中…",
   saved: "配置已保存",
   saveFailed: "配置保存失败",
   secretShow: "显示",
@@ -129,6 +132,12 @@ export const SETTINGS = {
   themeLight: "浅色",
   themeSystem: "跟随系统",
   accent: "强调色",
+  fontSize: "字体大小",
+  fontSizeHint: "拖动即刻生效，自动保存；图标与间距不跟着放大。",
+  fontSizeReset: "恢复 100%",
+  fontPreviewTitle: "译文预览",
+  fontPreviewBody: "人工翻译是理解的开始，机器翻译是效率的开始。",
+  fontPreviewNote: "小字说明：字符 128 · Token 96",
   reload: "重载",
   openLogDir: "打开目录",
   levelAll: "全部级别",

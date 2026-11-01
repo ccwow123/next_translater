@@ -31,7 +31,7 @@ export function EditorRow({
   return (
     <div className="grid grid-cols-[52px_1fr_1fr_88px] border-b border-line/60 hover:bg-bg-hover/25">
       <div className="flex flex-col items-center gap-1 pt-2.5">
-        <span className="font-mono text-[11px] text-fg-subtle">{seg.index + 1}</span>
+        <span className="font-mono text-micro text-fg-subtle">{seg.index + 1}</span>
         <span className={cn("size-1.5 rounded-full", STATUS_DOT[seg.status] ?? STATUS_DOT.idle)} />
       </div>
 
@@ -40,7 +40,7 @@ export function EditorRow({
           value={seg.src}
           spellCheck={false}
           onChange={(e) => onPatch({ src: e.target.value })}
-          className="h-[68px] w-full resize-none rounded-control bg-transparent px-2 py-1.5 text-tiny leading-relaxed text-fg outline-none focus:bg-bg-base/60"
+          className="h-[calc(68px*var(--font-scale,1))] w-full resize-none rounded-control bg-transparent px-2 py-1.5 text-tiny leading-relaxed text-fg outline-none focus:bg-bg-base/60"
         />
       </div>
 
@@ -50,7 +50,7 @@ export function EditorRow({
           spellCheck={false}
           onChange={(e) => onPatch({ dst: e.target.value })}
           placeholder="—"
-          className="h-[68px] w-full resize-none rounded-control bg-transparent px-2 py-1.5 text-tiny leading-relaxed text-fg outline-none placeholder:text-fg-subtle/60 focus:bg-bg-base/60"
+          className="h-[calc(68px*var(--font-scale,1))] w-full resize-none rounded-control bg-transparent px-2 py-1.5 text-tiny leading-relaxed text-fg outline-none placeholder:text-fg-subtle/60 focus:bg-bg-base/60"
         />
       </div>
 

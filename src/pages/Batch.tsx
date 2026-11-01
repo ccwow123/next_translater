@@ -20,6 +20,9 @@ export interface BatchPageProps {
 
 type Status = "pending" | "running" | "done" | "warn" | "failed" | "skipped";
 
+/** 100% 字号下的行高基准；实际行高按 --font-scale 等比放大 */
+const ROW_HEIGHT_BASE = 30;
+
 const STATUS_TEXT: Record<Status, string> = {
   pending: BATCH.statusPending,
   running: BATCH.statusRunning,
@@ -59,12 +62,22 @@ export function BatchPage({ hint }: BatchPageProps) {
     return { count: entries.length, chars, tokens, failed };
   }, [entries, status]);
 
+  // 列表行高跟随界面字号，大字时行不至于挤在一起
+  const rowHeight = Math.round((ROW_HEIGHT_BASE * (config.font_scale || 100)) / 100);
+
   const virtualizer = useVirtualizer({
     count: entries.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 30,
+    estimateSize: () => rowHeight,
     overscan: 12,
   });
+
+  const measuredRowHeight = useRef(rowHeight);
+  useEffect(() => {
+    if (measuredRowHeight.current === rowHeight) return;
+    measuredRowHeight.current = rowHeight;
+    virtualizer.measure();
+  }, [rowHeight, virtualizer]);
 
   useEffect(() => {
     const offFile = onEvent<{ job: number; index: number; status: Status; message: string }>(
@@ -297,10 +310,10 @@ export function BatchPage({ hint }: BatchPageProps) {
                           {entry.name}
                         </span>
                       </div>
-                      <div className="flex items-center justify-end px-2 font-mono text-[11px] text-fg-subtle">
+                      <div className="flex items-center justify-end px-2 font-mono text-micro text-fg-subtle">
                         {entry.chars}
                       </div>
-                      <div className="flex items-center justify-end px-2 font-mono text-[11px] text-fg-subtle">
+                      <div className="flex items-center justify-end px-2 font-mono text-micro text-fg-subtle">
                         {entry.tokens}
                       </div>
                       <div

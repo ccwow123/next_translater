@@ -1,9 +1,16 @@
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Slider } from "@/components/ui/Slider";
 import { SETTINGS } from "@/lib/strings";
 import type { Accent, Theme } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useConfig } from "@/store/config";
+import {
+  FONT_SCALE_DEFAULT,
+  FONT_SCALE_MAX,
+  FONT_SCALE_MIN,
+  useConfig,
+} from "@/store/config";
 
 const THEMES: { value: Theme; label: string; icon: LucideIcon; preview: string }[] = [
   { value: "dark", label: SETTINGS.themeDark, icon: Moon, preview: "bg-[#0e1116]" },
@@ -22,7 +29,10 @@ const ACCENTS: { value: Accent; label: string; color: string }[] = [
 export function Appearance() {
   const theme = useConfig((s) => s.config.theme);
   const accent = useConfig((s) => s.config.accent);
+  const fontScale = useConfig((s) => s.config.font_scale);
   const patch = useConfig((s) => s.patch);
+
+  const scale = fontScale || FONT_SCALE_DEFAULT;
 
   return (
     <div className="flex max-w-[560px] flex-col gap-6">
@@ -88,6 +98,46 @@ export function Appearance() {
           })}
         </div>
         <p className="text-tiny text-fg-subtle">强调色立即生效，不需要保存。</p>
+      </section>
+
+      <section className="flex flex-col gap-2.5">
+        <div className="flex items-center gap-2">
+          <h2 className="text-section text-fg">{SETTINGS.fontSize}</h2>
+          <span className="ml-auto rounded-full bg-bg-elevated px-2 py-0.5 font-mono text-micro text-fg-muted">
+            {scale}%
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={scale === FONT_SCALE_DEFAULT}
+            onClick={() => patch({ font_scale: FONT_SCALE_DEFAULT })}
+          >
+            {SETTINGS.fontSizeReset}
+          </Button>
+        </div>
+
+        <Slider
+          value={scale}
+          min={FONT_SCALE_MIN}
+          max={FONT_SCALE_MAX}
+          step={1}
+          aria-label={SETTINGS.fontSize}
+          onValueChange={(v) => patch({ font_scale: v })}
+        />
+
+        <div className="flex items-center justify-between font-mono text-micro text-fg-subtle">
+          <span>{FONT_SCALE_MIN}%</span>
+          <span>{FONT_SCALE_DEFAULT}%</span>
+          <span>{FONT_SCALE_MAX}%</span>
+        </div>
+
+        <div className="rounded-panel border border-line bg-bg-surface p-3">
+          <div className="text-title text-fg">{SETTINGS.fontPreviewTitle}</div>
+          <p className="mt-1.5 text-body text-fg-muted">{SETTINGS.fontPreviewBody}</p>
+          <p className="mt-1 text-micro text-fg-subtle">{SETTINGS.fontPreviewNote}</p>
+        </div>
+
+        <p className="text-tiny text-fg-subtle">{SETTINGS.fontSizeHint}</p>
       </section>
     </div>
   );

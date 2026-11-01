@@ -59,7 +59,7 @@ export function LegacyImportDialog() {
         <div className="flex items-center gap-1.5 rounded-control border border-line bg-bg-base px-2.5 py-1.5">
           <KeyRound className="size-3 text-fg-subtle" />
           <span className="text-tiny text-fg-subtle">{LEGACY.path}</span>
-          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-muted">
+          <span className="min-w-0 flex-1 truncate font-mono text-micro text-fg-muted">
             {legacy.path}
           </span>
         </div>
@@ -76,12 +76,12 @@ export function LegacyImportDialog() {
         {legacy.platforms.length > 0 ? (
           <div className="overflow-hidden rounded-control border border-line">
             <div className="border-b border-line bg-bg-base/60 px-2.5 py-1.5 text-tiny font-medium text-fg-muted">
-              自定义平台 {legacy.platforms.length} 个
+              OpenAI 平台 {legacy.platforms.length} 个
             </div>
             {legacy.platforms.map((p) => (
               <div key={p.name} className="flex items-center gap-2 px-2.5 py-1.5 text-tiny">
                 <span className="w-[92px] shrink-0 truncate text-fg">{p.name}</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-subtle">
+                <span className="min-w-0 flex-1 truncate font-mono text-micro text-fg-subtle">
                   {p.base_url}
                 </span>
                 <span className={p.has_key ? "text-success" : "text-fg-subtle"}>
@@ -97,7 +97,7 @@ export function LegacyImportDialog() {
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />
             <div className="min-w-0 text-tiny leading-relaxed text-warn">
               {LEGACY.cannotDecrypt}
-              <div className="mt-1 font-mono text-[11px] text-warn/80">
+              <div className="mt-1 font-mono text-micro text-warn/80">
                 {legacy.undecryptable.join(", ")}
               </div>
             </div>

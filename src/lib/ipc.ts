@@ -9,6 +9,7 @@ import type {
   ImportOptions,
   LegacyPreview,
   LogLine,
+  ProbeResult,
   Segment,
   SegmentMode,
   TestResult,
@@ -69,6 +70,9 @@ export const ipc = {
   /* ── 模型与连通性 ─────────────────────────────────── */
   modelsList: (backend: string) => call<string[]>("models_list", { backend }),
   connectionTest: (backend: string) => call<TestResult>("connection_test", { backend }),
+  /** 用表单里未保存的地址/密钥测试连通性并拉取模型 */
+  openaiProbe: (baseUrl: string, apiKey: string) =>
+    call<ProbeResult>("openai_probe", { baseUrl, apiKey }),
 
   /* ── 批量 ─────────────────────────────────────────── */
   batchScan: (inputs: string[]) => call<FileEntry[]>("batch_scan", { inputs }),
