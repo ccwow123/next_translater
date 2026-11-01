@@ -1,0 +1,316 @@
+{
+ "source": "basic.md",
+ "blocks": [
+  {
+   "kind": "heading",
+   "parts": [
+    "# ",
+    "一级标题"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "这是一个普通段落，第一行。"
+   ]
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "这是同一段的第二行。"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "heading",
+   "parts": [
+    "## ",
+    "二级标题 带 **加粗**"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "- ",
+    "列表项一"
+   ]
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "- ",
+    "列表项二"
+   ]
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "  - ",
+    "嵌套项"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "1. ",
+    "有序一"
+   ]
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "2. ",
+    "有序二"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "quote",
+   "parts": [
+    "> ",
+    "引用第一行"
+   ]
+  },
+  {
+   "kind": "quote",
+   "parts": [
+    "> ",
+    "引用第二行"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "hr",
+   "parts": [
+    "---"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "table",
+   "parts": [
+    "| 名称 | 数值 |"
+   ]
+  },
+  {
+   "kind": "table",
+   "parts": [
+    "| --- | ---: |"
+   ]
+  },
+  {
+   "kind": "table",
+   "parts": [
+    "| 苹果 | 12 |"
+   ]
+  },
+  {
+   "kind": "table",
+   "parts": [
+    "| 香蕉 | 8 |"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "code",
+   "parts": [
+    "```rust\nfn main() {\n    // 代码块不该被翻译\n    println!(\"hello\");\n}\n```"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "结尾段落。"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  }
+ ],
+ "merged": [
+  {
+   "kind": "heading",
+   "parts": [
+    "# ",
+    "一级标题"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "这是一个普通段落，第一行。\n这是同一段的第二行。"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "heading",
+   "parts": [
+    "## ",
+    "二级标题 带 **加粗**"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "- ",
+    "列表项一"
+   ]
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "- ",
+    "列表项二"
+   ]
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "  - ",
+    "嵌套项"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "1. ",
+    "有序一"
+   ]
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "2. ",
+    "有序二"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "quote",
+   "parts": [
+    "> ",
+    "引用第一行"
+   ]
+  },
+  {
+   "kind": "quote",
+   "parts": [
+    "> ",
+    "引用第二行"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "hr",
+   "parts": [
+    "---"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "table",
+   "parts": [
+    "| 名称 | 数值 |"
+   ]
+  },
+  {
+   "kind": "table",
+   "parts": [
+    "| --- | ---: |"
+   ]
+  },
+  {
+   "kind": "table",
+   "parts": [
+    "| 苹果 | 12 |"
+   ]
+  },
+  {
+   "kind": "table",
+   "parts": [
+    "| 香蕉 | 8 |"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "code",
+   "parts": [
+    "```rust\nfn main() {\n    // 代码块不该被翻译\n    println!(\"hello\");\n}\n```"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "结尾段落。"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  }
+ ],
+ "count": 17
+}

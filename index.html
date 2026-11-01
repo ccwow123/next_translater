@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>自由翻译器</title>
+    <style>
+      /* 首帧就用深色底，避免 WebView 白闪 */
+      html,
+      body {
+        margin: 0;
+        background: #0e1116;
+        color: #e6eaf0;
+      }
+      html.light,
+      html.light body {
+        background: #f7f8fa;
+        color: #0e1116;
+      }
+      #root {
+        height: 100vh;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

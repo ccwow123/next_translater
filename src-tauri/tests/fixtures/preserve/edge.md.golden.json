@@ -1,0 +1,184 @@
+{
+ "source": "edge.md",
+ "blocks": [
+  {
+   "kind": "text",
+   "parts": [
+    "   缩进的段落文本"
+   ]
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "   第二行同样缩进"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "quote",
+   "parts": [
+    ">",
+    "引用无空格"
+   ]
+  },
+  {
+   "kind": "quote",
+   "parts": [
+    "> ",
+    " - 引用里的列表项"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "* ",
+    "* *"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "斜体 *文字* 与行内代码 `code | pipe`"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "- ",
+    "[ ] 任务项未完成"
+   ]
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "- ",
+    "[x] 任务项已完成"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "1) ",
+    "半角括号有序"
+   ]
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "2) ",
+    "第二项"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  }
+ ],
+ "merged": [
+  {
+   "kind": "text",
+   "parts": [
+    "   缩进的段落文本\n   第二行同样缩进"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "quote",
+   "parts": [
+    ">",
+    "引用无空格"
+   ]
+  },
+  {
+   "kind": "quote",
+   "parts": [
+    "> ",
+    " - 引用里的列表项"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "* ",
+    "* *"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "斜体 *文字* 与行内代码 `code | pipe`"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "- ",
+    "[ ] 任务项未完成"
+   ]
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "- ",
+    "[x] 任务项已完成"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "1) ",
+    "半角括号有序"
+   ]
+  },
+  {
+   "kind": "list",
+   "parts": [
+    "2) ",
+    "第二项"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  }
+ ],
+ "count": 9
+}

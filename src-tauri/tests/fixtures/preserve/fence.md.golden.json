@@ -1,0 +1,102 @@
+{
+ "source": "fence.md",
+ "blocks": [
+  {
+   "kind": "code",
+   "parts": [
+    "~~~python\n# 这是注释，不是标题\ndef f(x):\n    return x | 1\n~~~"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "heading",
+   "parts": [
+    "### ",
+    "标题在围栏之后"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "code",
+   "parts": [
+    "```json\n{\"a\": 1, \"b\": [2, 3]}\n```"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "没有闭合的围栏："
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "code",
+   "parts": [
+    "```\n未闭合的代码行\n还有一行\n"
+   ]
+  }
+ ],
+ "merged": [
+  {
+   "kind": "code",
+   "parts": [
+    "~~~python\n# 这是注释，不是标题\ndef f(x):\n    return x | 1\n~~~"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "heading",
+   "parts": [
+    "### ",
+    "标题在围栏之后"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "code",
+   "parts": [
+    "```json\n{\"a\": 1, \"b\": [2, 3]}\n```"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "没有闭合的围栏："
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "code",
+   "parts": [
+    "```\n未闭合的代码行\n还有一行\n"
+   ]
+  }
+ ],
+ "count": 5
+}

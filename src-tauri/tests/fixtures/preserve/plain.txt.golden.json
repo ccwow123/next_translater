@@ -1,0 +1,80 @@
+{
+ "source": "plain.txt",
+ "blocks": [
+  {
+   "kind": "text",
+   "parts": [
+    "第一段第一行"
+   ]
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "第一段第二行"
+   ]
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "第一段第三行"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "第二段只有一行"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "第三段"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  }
+ ],
+ "merged": [
+  {
+   "kind": "text",
+   "parts": [
+    "第一段第一行\n第一段第二行\n第一段第三行"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "第二段只有一行"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  },
+  {
+   "kind": "text",
+   "parts": [
+    "第三段"
+   ]
+  },
+  {
+   "kind": "blank",
+   "parts": []
+  }
+ ],
+ "count": 3
+}
