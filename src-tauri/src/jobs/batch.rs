@@ -17,7 +17,30 @@ use tokio_util::sync::CancellationToken;
 
 pub const TEXT_EXTS: [&str; 5] = ["md", "markdown", "txt", "text", "json"];
 
-#[derive(Deserialize, Clone, Debug)]
+/// 输出位置与命名：dir 为空表示写回源文件旁边
+#[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct OutOptions {
+    pub dir: String,
+    /// 文件名后缀，空 = 默认「-目标语言翻译」
+    pub suffix: String,
+    /// 指定了 dir 时是否保留相对源根的目录结构
+    pub keep_tree: bool,
+}
+
+impl OutOptions {
+    pub fn suffix_for(&self, to: &str) -> String {
+        let custom = self.suffix.trim();
+        if custom.is_empty() {
+            format!("-{}翻译", lang::for_filename(to))
+        } else {
+            custom.to_string()
+        }
+    }
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
 pub struct BatchReq {
     pub paths: Vec<String>,
     pub backend: String,
@@ -33,6 +56,14 @@ pub struct BatchReq {
     pub parallel: u32,
     #[serde(default)]
     pub skip_existing: bool,
+    #[serde(default)]
+    pub out: OutOptions,
+    /// 空 = 内置白名单
+    #[serde(default)]
+    pub exts: Vec<String>,
+    /// 命中任一路径段的目录名/文件名直接跳过
+    #[serde(default)]
+    pub excludes: Vec<String>,
 }
 
 fn default_max_tokens() -> u32 {
@@ -48,6 +79,10 @@ pub struct FileEntry {
     pub name: String,
     pub chars: usize,
     pub tokens: usize,
+    /// 按当前输出设置算出来的译文落点，用于扫描时预检
+    pub out_path: String,
+    /// 落点已存在（会被「跳过已存在的译文」跳过）
+    pub out_exists: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -64,6 +99,8 @@ pub struct BatchRow {
 pub struct FileEvent {
     pub job: u64,
     pub index: usize,
+    /// 后端 collect 会对路径排序去重，索引不一定与前端列表同序，给前端按路径匹配用
+    pub path: String,
     pub status: String,
     pub message: String,
 }
@@ -115,6 +152,11 @@ pub fn unregister(job: u64) {
     }
 }
 
+/// 仍在运行的最大 job 号（重开页面时恢复视图用）
+pub fn active_job() -> Option<u64> {
+    registry().lock().ok()?.keys().max().copied()
+}
+
 impl BatchShared {
     pub fn rows_snapshot(&self) -> Vec<BatchRow> {
         self.rows.lock().map(|g| g.clone()).unwrap_or_default()
@@ -130,12 +172,42 @@ impl BatchShared {
     }
 }
 
-/// 递归收集文本文件
+/// 递归收集文本文件（默认扩展名、不排除任何目录），保留给只关心路径的调用方
 pub fn collect(inputs: &[String]) -> Vec<PathBuf> {
+    collect_opts(inputs, &[], &[])
+        .into_iter()
+        .map(|s| s.path)
+        .collect()
+}
+
+/// 收集结果：文件路径 + 它所属的输入根目录（保留目录结构时用来算相对路径）
+#[derive(Clone, Debug)]
+pub struct Scanned {
+    pub path: PathBuf,
+    pub root: PathBuf,
+}
+
+/// 递归收集文本文件；exts 为空用内置白名单，excludes 命中任一路径段（目录名/文件名）即跳过
+pub fn collect_opts(inputs: &[String], exts: &[String], excludes: &[String]) -> Vec<Scanned> {
+    let exts: Vec<String> = if exts.is_empty() {
+        TEXT_EXTS.iter().map(|e| (*e).to_string()).collect()
+    } else {
+        exts.iter()
+            .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+            .filter(|e| !e.is_empty())
+            .collect()
+    };
+    let excludes: Vec<String> = excludes
+        .iter()
+        .map(|e| e.trim().to_ascii_lowercase())
+        .filter(|e| !e.is_empty())
+        .collect();
+
     let mut out = Vec::new();
     for input in inputs {
         let p = PathBuf::from(input);
         if p.is_dir() {
+            let root = p.clone();
             let mut stack = vec![p];
             while let Some(dir) = stack.pop() {
                 let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -143,22 +215,51 @@ pub fn collect(inputs: &[String]) -> Vec<PathBuf> {
                 };
                 for e in entries.flatten() {
                     let path = e.path();
+                    if is_excluded(&path, &excludes) {
+                        continue;
+                    }
                     if path.is_dir() {
                         stack.push(path);
-                    } else if is_text_file(&path) {
-                        out.push(path);
+                    } else if has_ext(&path, &exts) {
+                        out.push(Scanned {
+                            path,
+                            root: root.clone(),
+                        });
                     }
                 }
             }
-        } else if p.is_file() && is_text_file(&p) {
-            out.push(p);
+        } else if p.is_file() && has_ext(&p, &exts) {
+            let root = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+            out.push(Scanned { path: p, root });
         }
     }
-    out.sort();
-    out.dedup();
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out.dedup_by(|a, b| a.path == b.path);
     out
 }
 
+fn is_excluded(p: &Path, excludes: &[String]) -> bool {
+    if excludes.is_empty() {
+        return false;
+    }
+    p.components().any(|c| {
+        let name = c.as_os_str().to_string_lossy().to_ascii_lowercase();
+        excludes.iter().any(|x| *x == name)
+    })
+}
+
+/// 扩展名比较：两边都去掉前导点并忽略大小写，调用方传 ".MD" 也认
+fn has_ext(p: &Path, exts: &[String]) -> bool {
+    p.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| {
+            exts.iter()
+                .any(|x| x.trim().trim_start_matches('.').eq_ignore_ascii_case(e))
+        })
+        .unwrap_or(false)
+}
+
+#[allow(dead_code)]
 fn is_text_file(p: &Path) -> bool {
     p.extension()
         .and_then(|e| e.to_str())
@@ -180,19 +281,58 @@ pub fn estimate_tokens(text: &str) -> usize {
     ascii.div_ceil(4) + cjk
 }
 
-pub fn entries_of(paths: &[PathBuf]) -> Vec<FileEntry> {
-    paths
+/// 译文落点：dir 为空 → 源文件同目录；否则按 keep_tree 补上相对源根的目录
+pub fn out_path_for(src: &Path, root: &Path, out: &OutOptions, to: &str) -> PathBuf {
+    let stem = src
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let ext = src
+        .extension()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let name = format!(
+        "{stem}{}{}",
+        out.suffix_for(to),
+        if ext.is_empty() {
+            String::new()
+        } else {
+            format!(".{ext}")
+        }
+    );
+
+    let dir = out.dir.trim();
+    if dir.is_empty() {
+        return src.with_file_name(name);
+    }
+    let base = PathBuf::from(dir);
+    if !out.keep_tree {
+        return base.join(name);
+    }
+    let rel = src
+        .parent()
+        .and_then(|p| p.strip_prefix(root).ok())
+        .unwrap_or(Path::new(""));
+    base.join(rel).join(name)
+}
+
+pub fn entries_of(items: &[Scanned], out: &OutOptions, to: &str) -> Vec<FileEntry> {
+    items
         .iter()
-        .map(|p| {
-            let text = crate::store::atomic::read_text(p).unwrap_or_default();
+        .map(|it| {
+            let text = crate::store::atomic::read_text(&it.path).unwrap_or_default();
+            let target = out_path_for(&it.path, &it.root, out, to);
             FileEntry {
-                path: p.to_string_lossy().to_string(),
-                name: p
+                path: it.path.to_string_lossy().to_string(),
+                name: it
+                    .path
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_default(),
                 chars: text.chars().count(),
                 tokens: estimate_tokens(&text),
+                out_path: target.to_string_lossy().to_string(),
+                out_exists: target.exists(),
             }
         })
         .collect()
@@ -211,29 +351,29 @@ pub async fn run(
     cfg: AppConfig,
     req: BatchReq,
 ) -> Result<(String, String), String> {
+    // 批量期间不让剪贴板自动翻译插队：既避免抢同一个密钥的 QPS，
+    // 也避免两路同时往界面上写结果
+    let _busy = crate::jobs::BusyGuard::acquire();
+
     let target = providers::resolve(&cfg, &req.backend)?;
     let from = lang::normalize(&req.from);
     let to = lang::normalize(&req.to);
-    let suffix = lang::for_filename(&to);
 
-    let system = if req.system.trim().is_empty() {
-        prompt::build_system_prompt(&from, &to)
-    } else {
-        req.system.clone()
-    };
+    let system = prompt::system_for(&from, &to, &req.system);
 
-    let paths = collect(&req.paths);
-    if paths.is_empty() {
+    let items = collect_opts(&req.paths, &req.exts, &req.excludes);
+    if items.is_empty() {
         return Err("没有找到可翻译的文本文件".into());
     }
 
-    let rows: Vec<BatchRow> = paths
+    let rows: Vec<BatchRow> = items
         .iter()
-        .map(|p| {
-            let text = crate::store::atomic::read_text(p).unwrap_or_default();
+        .map(|it| {
+            let text = crate::store::atomic::read_text(&it.path).unwrap_or_default();
             BatchRow {
-                path: p.to_string_lossy().to_string(),
-                name: p
+                path: it.path.to_string_lossy().to_string(),
+                name: it
+                    .path
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_default(),
@@ -273,11 +413,13 @@ pub async fn run(
         let from = from.clone();
         let to = to.clone();
         let system = system.clone();
-        let suffix = suffix.clone();
-        let path = paths[index].clone();
+        let out = req.out.clone();
+        let path = items[index].path.clone();
+        let root = items[index].root.clone();
         let retry = req.retry;
         let max_tokens = req.max_tokens;
         let skip = req.skip_existing;
+        let to_name = to.clone();
 
         handles.push(tokio::spawn(async move {
             let _permit = sem.acquire().await;
@@ -286,22 +428,7 @@ pub async fn run(
             }
             wait_while_paused(&shared).await;
 
-            let stem = path
-                .file_stem()
-                .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_default();
-            let ext = path
-                .extension()
-                .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_default();
-            let out_path = path.with_file_name(format!(
-                "{stem}-{suffix}翻译{}",
-                if ext.is_empty() {
-                    String::new()
-                } else {
-                    format!(".{ext}")
-                }
-            ));
+            let out_path = out_path_for(&path, &root, &out, &to_name);
 
             let emit = |status: &str, message: &str| {
                 shared.set_row(index, status, message);
@@ -310,6 +437,7 @@ pub async fn run(
                     FileEvent {
                         job: shared.job,
                         index,
+                        path: path.to_string_lossy().to_string(),
                         status: status.to_string(),
                         message: message.to_string(),
                     },
@@ -501,5 +629,54 @@ mod tests {
         assert!(is_text_file(Path::new("a.MD")));
         assert!(is_text_file(Path::new("a.txt")));
         assert!(!is_text_file(Path::new("a.png")));
+    }
+
+    #[test]
+    fn custom_extensions_override_default() {
+        let exts = vec!["rst".to_string(), ".MD".to_string()];
+        assert!(has_ext(Path::new("a.rst"), &exts));
+        assert!(has_ext(Path::new("a.md"), &exts));
+        assert!(!has_ext(Path::new("a.txt"), &exts));
+    }
+
+    #[test]
+    fn excludes_match_any_segment() {
+        let ex = vec!["node_modules".to_string(), ".git".to_string()];
+        assert!(is_excluded(Path::new("d:/p/node_modules/a.md"), &ex));
+        assert!(is_excluded(Path::new("d:/p/.git/config.md"), &ex));
+        assert!(!is_excluded(Path::new("d:/p/src/a.md"), &ex));
+        assert!(!is_excluded(Path::new("d:/p/a.md"), &[]));
+    }
+
+    #[test]
+    fn output_path_follows_options() {
+        let src = Path::new("d:/book/ch1/a.md");
+        let root = Path::new("d:/book");
+
+        // 默认：写回源文件旁边
+        let same = out_path_for(src, root, &OutOptions::default(), "中文");
+        assert_eq!(same, Path::new("d:/book/ch1/a-中文翻译.md"));
+
+        // 指定目录且不保留结构：平铺
+        let flat = OutOptions {
+            dir: "e:/out".into(),
+            suffix: String::new(),
+            keep_tree: false,
+        };
+        assert_eq!(
+            out_path_for(src, root, &flat, "英文"),
+            Path::new("e:/out/a-英文翻译.md")
+        );
+
+        // 保留结构 + 自定义后缀
+        let tree = OutOptions {
+            dir: "e:/out".into(),
+            suffix: "_en".into(),
+            keep_tree: true,
+        };
+        assert_eq!(
+            out_path_for(src, root, &tree, "英文"),
+            Path::new("e:/out/ch1/a_en.md")
+        );
     }
 }

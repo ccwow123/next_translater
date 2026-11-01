@@ -1,6 +1,15 @@
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Download, FilePlus2, FileText, GitCompareArrows } from "lucide-react";
+import {
+  Download,
+  Eye,
+  EyeOff,
+  FilePlus2,
+  FileText,
+  GitCompareArrows,
+  ListPlus,
+  Redo2,
+  Undo2,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackendSelect, LangPair } from "@/components/BackendSelect";
 import { EditorRow } from "@/components/EditorRow";
@@ -8,11 +17,15 @@ import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Tabs } from "@/components/ui/Tabs";
 import { toast } from "@/components/ui/Toast";
-import { isTauri } from "@/lib/events";
 import { ipc } from "@/lib/ipc";
-import { EDITOR } from "@/lib/strings";
+import { guessLang } from "@/lib/lang";
+import { hashSrc, isStale, needsTranslate, stampSegments } from "@/lib/segment";
+import { EDITOR, LANG } from "@/lib/strings";
 import type { Segment } from "@/lib/types";
+import { useFileDrop } from "@/lib/useFileDrop";
+import { addPathsToBatch } from "@/store/batch";
 import { useConfig } from "@/store/config";
+import { useNav } from "@/store/nav";
 import { useUi } from "@/store/ui";
 
 export interface EditorPageProps {
@@ -24,14 +37,33 @@ type Filter = "all" | "idle" | "done" | "error";
 /** 100% 字号下的行高基准；实际行高按 --font-scale 等比放大 */
 const ROW_HEIGHT_BASE = 96;
 
+/** 草稿存 localStorage：关掉窗口也不丢正在校对的段落 */
+const DRAFT_KEY = "editor-draft:v1";
+/** 超过这个字节数就不写草稿，避免撑爆 localStorage 配额 */
+const DRAFT_LIMIT = 2_000_000;
+/** 同一格连续输入的合并窗口 */
+const MERGE_MS = 800;
+
 export function EditorPage({ hint }: EditorPageProps) {
   const [segments, setSegments] = useState<Segment[]>([]);
   const [bySentence, setBySentence] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [showBack, setShowBack] = useState(false);
+  const [historySize, setHistorySize] = useState({ undo: 0, redo: 0 });
   const [sourcePath, setSourcePath] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  /** segments 的同步镜像：异步流程（批量翻译）里要读到最新值 */
+  const segRef = useRef<Segment[]>([]);
+  /** 撤销 / 重做栈 */
+  const history = useRef<{ undo: Segment[][]; redo: Segment[][]; key: string; at: number }>({
+    undo: [],
+    redo: [],
+    key: "",
+    at: 0,
+  });
 
   const config = useConfig((s) => s.config);
   const setStatus = useUi((s) => s.setStatus);
@@ -43,6 +75,8 @@ export function EditorPage({ hint }: EditorPageProps) {
     if (filter === "all") return segments;
     return segments.filter((s) => s.status === filter);
   }, [segments, filter]);
+
+  const staleCount = useMemo(() => segments.filter(isStale).length, [segments]);
 
   const virtualizer = useVirtualizer({
     count: visible.length,
@@ -59,15 +93,179 @@ export function EditorPage({ hint }: EditorPageProps) {
     virtualizer.measure();
   }, [rowHeight, virtualizer]);
 
+  const syncHistorySize = useCallback(() => {
+    setHistorySize({ undo: history.current.undo.length, redo: history.current.redo.length });
+  }, []);
+
+  const clearHistory = useCallback(() => {
+    history.current = { undo: [], redo: [], key: "", at: 0 };
+    syncHistorySize();
+  }, [syncHistorySize]);
+
+  /** 手动打一个撤销点：批量翻译这类连续变更只在开始前压一次栈 */
+  const checkpoint = useCallback(() => {
+    const h = history.current;
+    h.undo.push(segRef.current);
+    const limit = segRef.current.length > 1500 ? 10 : 60;
+    if (h.undo.length > limit) h.undo.shift();
+    h.redo.length = 0;
+    h.key = "";
+    h.at = 0;
+    syncHistorySize();
+  }, [syncHistorySize]);
+
+  /**
+   * 所有 segments 变更统一走这里：先算好新值（不放进 setState 回调，避免 StrictMode
+   * 双跑），再同步镜像并记录撤销栈。merge 相同的连续输入会合并成一步。
+   */
+  const commit = useCallback(
+    (
+      updater: Segment[] | ((prev: Segment[]) => Segment[]),
+      opts: { merge?: string; history?: boolean } = {},
+    ) => {
+      const prev = segRef.current;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      if (next === prev) return;
+      const h = history.current;
+      if (opts.history !== false) {
+        const now = Date.now();
+        const mergeable = !!opts.merge && h.key === opts.merge && now - h.at < MERGE_MS;
+        if (!mergeable) {
+          h.undo.push(prev);
+          // 长文档每步都是一份全量快照，栈深收窄，别把内存吃满
+          const limit = prev.length > 1500 ? 10 : 60;
+          if (h.undo.length > limit) h.undo.shift();
+          h.redo.length = 0;
+        }
+        h.key = opts.merge ?? "";
+        h.at = now;
+        syncHistorySize();
+      }
+      segRef.current = next;
+      setSegments(next);
+    },
+    [syncHistorySize],
+  );
+
+  const undo = useCallback(() => {
+    const h = history.current;
+    const prev = h.undo.pop();
+    if (!prev) {
+      toast.info("没有可撤销的操作");
+      return;
+    }
+    h.redo.push(segRef.current);
+    h.key = "";
+    h.at = 0;
+    segRef.current = prev;
+    setSegments(prev);
+    syncHistorySize();
+  }, [syncHistorySize]);
+
+  const redo = useCallback(() => {
+    const h = history.current;
+    const next = h.redo.pop();
+    if (!next) return;
+    h.undo.push(segRef.current);
+    h.key = "";
+    h.at = 0;
+    segRef.current = next;
+    setSegments(next);
+    syncHistorySize();
+  }, [syncHistorySize]);
+
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (key === "y") {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [redo, undo]);
+
+  // 打开页面时恢复上次草稿
+  useEffect(() => {
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(DRAFT_KEY);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    try {
+      const draft = JSON.parse(raw) as {
+        segments?: Segment[];
+        bySentence?: boolean;
+        sourcePath?: string;
+      };
+      if (!draft.segments?.length) return;
+      const segs = stampSegments(draft.segments);
+      segRef.current = segs;
+      setSegments(segs);
+      setBySentence(!!draft.bySentence);
+      setSourcePath(draft.sourcePath ?? "");
+      if (segs.some((s) => s.back)) setShowBack(true);
+      setStatus(`已恢复上次草稿（${segs.length} 段）`, "ok");
+    } catch {
+      /* 草稿损坏就当没有 */
+    }
+  }, [setStatus]);
+
+  // 编辑后延迟落草稿
+  useEffect(() => {
+    if (!segments.length) {
+      try {
+        localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        /* 忽略 */
+      }
+      return;
+    }
+    const timer = setTimeout(() => {
+      try {
+        const text = JSON.stringify({ segments, bySentence, sourcePath });
+        if (text.length > DRAFT_LIMIT) return;
+        localStorage.setItem(DRAFT_KEY, text);
+      } catch {
+        /* 超配额就放弃，不打扰用户 */
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [segments, bySentence, sourcePath]);
+
   const patchAt = useCallback(
     (index: number, patch: Partial<Segment>) => {
-      setSegments((prev) => {
-        const target = visible[index];
-        if (!target) return prev;
-        return prev.map((s) => (s.index === target.index ? { ...s, ...patch } : s));
-      });
+      const target = visible[index];
+      if (!target) return;
+      const field = patch.dst !== undefined ? "dst" : "src";
+      commit(
+        (prev) =>
+          prev.map((s) => {
+            if (s.index !== target.index) return s;
+            const merged = { ...s, ...patch };
+            if (patch.dst !== undefined) {
+              // 手改译文 = 用户确认这版译文对得上当前原文，顺手刷新指纹
+              merged.src_hash = hashSrc(merged.src);
+              merged.stale = false;
+            } else if (patch.src !== undefined) {
+              // 改原文只重算本段指纹，译文还在就算过期
+              merged.stale = !!merged.dst.trim() && merged.src_hash !== hashSrc(merged.src);
+            }
+            return merged;
+          }),
+        { merge: `edit:${target.index}:${field}` },
+      );
     },
-    [visible],
+    [commit, visible],
   );
 
   /** 载入若干文件：1 个当原文，2 个时第二个当译文 */
@@ -82,11 +280,16 @@ export function EditorPage({ hint }: EditorPageProps) {
       if (!res) return;
       setSourcePath(picked[0]);
       setBySentence(res.by_sentence);
-      const segs = await ipc.editorSegment(res.src, res.dst, res.by_sentence).catch(() => []);
-      setSegments(segs);
+      const segs = await ipc
+        .editorSegment(res.src, res.dst, res.by_sentence)
+        .then(stampSegments)
+        .catch(() => []);
+      clearHistory();
+      commit(segs);
+      setShowBack(segs.some((s) => s.back));
       setStatus(`已载入 ${segs.length} 段`, "ok");
     },
-    [setStatus],
+    [clearHistory, commit, setStatus],
   );
 
   const load = async (pair: boolean) => {
@@ -105,25 +308,20 @@ export function EditorPage({ hint }: EditorPageProps) {
   };
 
   // 拖拽载入：拖入 1 个文件当原文，2 个及以上取前两个做原文+译文配对
+  useFileDrop({
+    onPaths: (paths) => {
+      if (paths.length > 2) toast.info("一次最多配对两个文件，已取前两个");
+      if (paths.length) void loadPaths(paths);
+    },
+    onHover: setDragging,
+  });
+
+  // 从批量页「校对」跳过来时，预载那一个文件（取走即清空，避免下次进页面又载一遍）
+  const takeEditorPath = useNav((s) => s.takeEditorPath);
   useEffect(() => {
-    if (!isTauri()) return;
-    let unlisten: (() => void) | undefined;
-    void getCurrentWebview()
-      .onDragDropEvent((e) => {
-        if (e.payload.type === "over") setDragging(true);
-        else if (e.payload.type === "leave") setDragging(false);
-        else if (e.payload.type === "drop") {
-          setDragging(false);
-          const paths = e.payload.paths.filter(Boolean);
-          if (paths.length > 2) toast.info("一次最多配对两个文件，已取前两个");
-          if (paths.length) void loadPaths(paths);
-        }
-      })
-      .then((fn) => {
-        unlisten = fn;
-      });
-    return () => unlisten?.();
-  }, [loadPaths]);
+    const path = takeEditorPath();
+    if (path) void loadPaths([path]);
+  }, [loadPaths, takeEditorPath]);
 
   const resegment = async (sentence: boolean) => {
     if (!segments.length) {
@@ -132,98 +330,156 @@ export function EditorPage({ hint }: EditorPageProps) {
     }
     const src = segments.map((s) => s.src).join("\n\n");
     const dst = segments.map((s) => s.dst).join("\n\n");
-    const segs = await ipc.editorSegment(src, dst, sentence).catch(() => []);
+    const segs = await ipc
+      .editorSegment(src, dst, sentence)
+      .then(stampSegments)
+      .catch(() => []);
     setBySentence(sentence);
-    setSegments(segs);
+    clearHistory();
+    commit(segs);
     setStatus(`已按${sentence ? "句子" : "段落"}重新分段，共 ${segs.length} 段`, "ok");
   };
 
+  /**
+   * 反译的目标语言 = 顶部「源语言」。
+   * 源语言选「自动检测」时不能直接拿它当目标语言（后端不认 auto，模型也会自由发挥），
+   * 此时按原文内容推断一个具体语言。
+   */
+  const reverseTarget = useMemo(() => {
+    if (config.from !== LANG.auto) return config.from;
+    return guessLang(segments.slice(0, 5).map((s) => s.src).join("\n"));
+  }, [config.from, segments]);
+
+  /** 单段翻译入参：正译按顶部语言对，反译是「译文 → 原文语言」 */
+  const reqFor = useCallback(
+    (seg: Segment, reverse: boolean) => ({
+      text: reverse ? seg.dst : seg.src,
+      backend: config.backend as never,
+      from: reverse ? config.to : config.from,
+      to: reverse ? reverseTarget : config.to,
+      // 自定义文本只是「附加要求」，方向由后端按 from/to 生成，反译也照样带上
+      system: config.system,
+      max_tokens: config.max_tokens,
+      retry: config.retry,
+    }),
+    [config.backend, config.from, config.max_tokens, config.retry, config.system, config.to, reverseTarget],
+  );
+
   const translateRange = async (reverse: boolean) => {
-    const targets = segments.filter((s) => s.status !== "done" && s.src.trim() && s.dst.trim() === "");
+    // 正译挑「没译文 / 译文已过期」的段；反译的输入是译文，挑译文非空的段
+    const targets = reverse ? segments.filter((s) => s.dst.trim()) : segments.filter(needsTranslate);
     if (!targets.length) {
-      toast.info("没有需要翻译的段");
+      toast.info(reverse ? "没有可反译的段（译文列还是空的）" : "没有需要翻译的段");
       return;
     }
+    if (reverse && config.to === reverseTarget) {
+      toast.error(`反译目标语言与译文语言相同（都是${config.to}），请把顶部源语言改成具体语言`);
+      return;
+    }
+    // 整批翻译作为一个可撤销步骤
+    checkpoint();
     setBusy(true);
     setStatus(reverse ? "批量反译中…" : "批量正译中…", "busy");
+    if (reverse) setShowBack(true);
 
     for (const seg of targets) {
-      setSegments((prev) =>
-        prev.map((s) => (s.index === seg.index ? { ...s, status: "running" } : s)),
+      commit(
+        (prev) => prev.map((s) => (s.index === seg.index ? { ...s, status: "running" } : s)),
+        { history: false },
       );
-      const text = reverse ? seg.dst : seg.src;
       const out = await ipc
-        .editorTranslateOne({
-          text,
-          backend: config.backend as never,
-          from: reverse ? config.to : config.from,
-          to: reverse ? config.from : config.to,
-          system: config.system,
-          max_tokens: config.max_tokens,
-          retry: config.retry,
-        })
+        .editorTranslateOne(reqFor(seg, reverse))
         .catch((e) => {
-          setSegments((prev) =>
-            prev.map((s) =>
-              s.index === seg.index ? { ...s, status: "error", message: String(e) } : s,
-            ),
+          commit(
+            (prev) =>
+              prev.map((s) =>
+                s.index === seg.index ? { ...s, status: "error", message: String(e) } : s,
+              ),
+            { history: false },
           );
           return null;
         });
       if (out === null) continue;
-      setSegments((prev) =>
-        prev.map((s) =>
-          s.index === seg.index
-            ? reverse
-              ? { ...s, src: out, status: "done", message: "" }
-              : { ...s, dst: out, status: "done", message: "" }
-            : s,
-        ),
+      commit(
+        (prev) =>
+          prev.map((s) => {
+            if (s.index !== seg.index) return s;
+            if (reverse) return { ...s, back: out, message: "" };
+            return {
+              ...s,
+              dst: out,
+              status: "done",
+              message: "",
+              src_hash: hashSrc(s.src),
+              stale: false,
+            };
+          }),
+        // 整批只在开始前压一次栈，这里不再逐段记录
+        { history: false },
       );
     }
 
     setBusy(false);
-    setStatus("批量处理完成", "ok");
+    setStatus(
+      reverse ? `已把 ${targets.length} 段回译成${reverseTarget}` : "批量处理完成",
+      "ok",
+    );
   };
 
   const translateOne = async (seg: Segment, reverse: boolean) => {
-    setSegments((prev) =>
-      prev.map((s) => (s.index === seg.index ? { ...s, status: "running" } : s)),
+    if (reverse && !seg.dst.trim()) {
+      toast.info("译文为空，无法反译");
+      return;
+    }
+    if (!reverse && !seg.src.trim()) {
+      toast.info("原文为空，无法翻译");
+      return;
+    }
+    if (reverse && config.to === reverseTarget) {
+      toast.error(`反译目标语言与译文语言相同（都是${config.to}），请把顶部源语言改成具体语言`);
+      return;
+    }
+
+    commit(
+      (prev) => prev.map((s) => (s.index === seg.index ? { ...s, status: "running" } : s)),
+      { history: false },
     );
-    const text = reverse ? seg.dst : seg.src;
     await ipc
-      .editorTranslateOne({
-        text,
-        backend: config.backend as never,
-        from: reverse ? config.to : config.from,
-        to: reverse ? config.from : config.to,
-        system: config.system,
-        max_tokens: config.max_tokens,
-        retry: config.retry,
-      })
+      .editorTranslateOne(reqFor(seg, reverse))
       .then((out) => {
-        setSegments((prev) =>
-          prev.map((s) =>
-            s.index === seg.index
-              ? reverse
-                ? { ...s, src: out, status: "done" }
-                : { ...s, dst: out, status: "done" }
-              : s,
-          ),
+        commit((prev) =>
+          prev.map((s) => {
+            if (s.index !== seg.index) return s;
+            if (reverse) return { ...s, back: out, message: "" };
+            return {
+              ...s,
+              dst: out,
+              status: "done",
+              message: "",
+              src_hash: hashSrc(s.src),
+              stale: false,
+            };
+          }),
         );
+        if (reverse) {
+          setShowBack(true);
+          setStatus(`已回译成${reverseTarget}（回译列）`, "ok");
+        }
       })
       .catch((e) => {
-        setSegments((prev) =>
-          prev.map((s) =>
-            s.index === seg.index ? { ...s, status: "error", message: String(e) } : s,
-          ),
+        commit(
+          (prev) =>
+            prev.map((s) =>
+              s.index === seg.index ? { ...s, status: "error", message: String(e) } : s,
+            ),
+          { history: false },
         );
         toast.error(String(e));
       });
   };
 
   const insertAfter = (seg: Segment) => {
-    setSegments((prev) => {
+    commit((prev) => {
       const next = [...prev];
       const at = next.findIndex((s) => s.index === seg.index);
       next.splice(at + 1, 0, {
@@ -238,13 +494,12 @@ export function EditorPage({ hint }: EditorPageProps) {
   };
 
   const remove = (seg: Segment) => {
-    setSegments((prev) =>
-      prev.filter((s) => s.index !== seg.index).map((s, i) => ({ ...s, index: i })),
-    );
+    commit((prev) => prev.filter((s) => s.index !== seg.index).map((s, i) => ({ ...s, index: i })));
   };
 
   const exportFile = async () => {
     if (!segments.length) return;
+    if (staleCount) toast.info(`注意：${staleCount} 段译文已过期（原文改过），导出前请复核`);
     const suggested = sourcePath
       ? sourcePath.replace(/(\.[^.\\/]+)?$/, `-${config.to}翻译$1`)
       : "译文.md";
@@ -261,6 +516,8 @@ export function EditorPage({ hint }: EditorPageProps) {
       })
       .catch((e) => toast.error(String(e)));
   };
+
+  const backCount = useMemo(() => segments.filter((s) => s.back).length, [segments]);
 
   return (
     <>
@@ -287,6 +544,16 @@ export function EditorPage({ hint }: EditorPageProps) {
           >
             {EDITOR.loadPair}
           </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<ListPlus className="size-3.5" />}
+            title={EDITOR.addToBatchHint}
+            disabled={!sourcePath}
+            onClick={() => void addPathsToBatch([sourcePath])}
+          >
+            {EDITOR.addToBatch}
+          </Button>
 
           <Tabs
             className="ml-1"
@@ -304,6 +571,7 @@ export function EditorPage({ hint }: EditorPageProps) {
             size="sm"
             variant="secondary"
             icon={<GitCompareArrows className="size-3.5" />}
+            title={staleCount ? `包含 ${staleCount} 段译文已过期` : undefined}
             disabled={busy || !segments.length}
             onClick={() => translateRange(false)}
           >
@@ -312,10 +580,40 @@ export function EditorPage({ hint }: EditorPageProps) {
           <Button
             size="sm"
             variant="ghost"
-            disabled={busy || !segments.length}
+            title={`把译文回译成${reverseTarget}`}
+            disabled={busy || !segments.some((s) => s.dst.trim())}
             onClick={() => translateRange(true)}
           >
             {EDITOR.reverseAll}
+          </Button>
+
+          <span className="mx-1 h-4 w-px bg-line" />
+
+          <Button
+            size="sm"
+            variant="ghost"
+            title={EDITOR.undo}
+            icon={<Undo2 className="size-3.5" />}
+            disabled={!historySize.undo}
+            onClick={undo}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            title={EDITOR.redo}
+            icon={<Redo2 className="size-3.5" />}
+            disabled={!historySize.redo}
+            onClick={redo}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            title={showBack ? EDITOR.hideBack : EDITOR.showBack}
+            icon={showBack ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+            disabled={!backCount && !showBack}
+            onClick={() => setShowBack((v) => !v)}
+          >
+            {showBack ? EDITOR.hideBack : EDITOR.showBack}
           </Button>
 
           <Button
@@ -332,10 +630,19 @@ export function EditorPage({ hint }: EditorPageProps) {
 
         <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line bg-bg-surface">
           <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line bg-bg-base/50 px-2">
-            <div className="grid flex-1 grid-cols-[52px_1fr_1fr_88px] text-tiny font-medium text-fg-subtle">
+            <div
+              className={
+                showBack
+                  ? "grid flex-1 grid-cols-[52px_1fr_1fr_1fr_88px] text-tiny font-medium text-fg-subtle"
+                  : "grid flex-1 grid-cols-[52px_1fr_1fr_88px] text-tiny font-medium text-fg-subtle"
+              }
+            >
               <div className="px-3">{EDITOR.colIndex}</div>
               <div className="border-l border-line/60 px-3">{EDITOR.colSource}</div>
               <div className="border-l border-line/60 px-3">{EDITOR.colTarget}</div>
+              {showBack ? (
+                <div className="border-l border-line/60 px-3">{EDITOR.colBack}</div>
+              ) : null}
               <div className="text-center">操作</div>
             </div>
             <Tabs
@@ -381,6 +688,8 @@ export function EditorPage({ hint }: EditorPageProps) {
                     >
                       <EditorRow
                         seg={seg}
+                        stale={isStale(seg)}
+                        showBack={showBack}
                         onPatch={(patch) => patchAt(item.index, patch)}
                         onTranslate={() => translateOne(seg, false)}
                         onReverse={() => translateOne(seg, true)}

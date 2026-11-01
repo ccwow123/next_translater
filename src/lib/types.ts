@@ -64,14 +64,69 @@ export interface CustomPlatform {
   model: string;
 }
 
+/**
+ * 窗口几何与行为。语义（写错会每次收起漂移）：
+ * - `w` / `h` 是**内尺寸**（物理像素），对应 Rust 的 `set_size`
+ * - `x` / `y` 是**外位置**（物理像素，含边框），对应 `set_position`
+ * - `w === 0` 或 `x === null` 表示「从未记录」，启动时沿用 tauri.conf 的中置尺寸
+ */
 export interface WindowState {
   w: number;
   h: number;
   x: number | null;
   y: number | null;
+  /** 窗口置顶；侧边栏图钉与设置页开关共用 */
+  always_on_top: boolean;
+  /** 贴边自动收起 */
+  auto_hide: boolean;
+  /** 鼠标离开窗口多久后收起（毫秒），200 ~ 3000 */
+  auto_hide_delay_ms: number;
+  /** 收起后留在屏幕边缘的可见宽度 / 高度（像素），4 ~ 24 */
+  auto_hide_strip_px: number;
 }
 
-/** 磁盘契约，version = 3 */
+/** 剪贴板监控设置；`watch` 为假时另外两项不生效，但不会被清空 */
+export interface ClipboardConfig {
+  watch: boolean;
+  auto_translate: boolean;
+  /** 超过这个字符数直接忽略，200 ~ 50000 */
+  max_chars: number;
+}
+
+/** `window_apply` 的入参：四个窗口行为字段，点击即时生效 */
+export interface WindowBehaviorReq {
+  always_on_top: boolean;
+  auto_hide: boolean;
+  auto_hide_delay_ms: number;
+  auto_hide_strip_px: number;
+}
+
+/** `clipboard://text`：监控读到新内容（日志里只有字数，没有正文） */
+export interface ClipboardTextPayload {
+  text: string;
+  chars: number;
+}
+
+/** `clipboard://translated`：自动翻译完成 */
+export interface ClipboardTranslatedPayload {
+  src: string;
+  dst: string;
+}
+
+/** `clipboard://error`：自动翻译失败 */
+export interface ClipboardErrorPayload {
+  message: string;
+}
+
+/** `clipboard://skipped`：这次没翻，并说明为什么 */
+export interface ClipboardSkippedPayload {
+  reason: "too_long" | "same_language" | "busy";
+  chars: number;
+  /** 同语言跳过时是判定出的语言显示名，其余为空串 */
+  detail: string;
+}
+
+/** 磁盘契约，version = 4 */
 export interface AppConfig {
   version: number;
   backend: string;
@@ -84,8 +139,10 @@ export interface AppConfig {
   max_tokens: number;
   retry: number;
   parallel: number;
+  /** 附加提示词：只描述风格与约束，语言方向由后端按 from/to 注入 */
   system: string;
   window: WindowState;
+  clipboard: ClipboardConfig;
   providers: Providers;
   custom_platforms: CustomPlatform[];
   /** 键为 "custom:<平台名>" */
@@ -143,11 +200,35 @@ export interface ProbeResult extends TestResult {
   models: string[];
 }
 
+/** 输出位置与命名：dir 为空表示写回源文件旁边 */
+export interface OutOptions {
+  dir: string;
+  /** 文件名后缀，空 = 默认「-目标语言翻译」 */
+  suffix: string;
+  /** 指定了 dir 时是否保留相对源根的目录结构 */
+  keep_tree: boolean;
+}
+
 export interface FileEntry {
   path: string;
   name: string;
   chars: number;
   tokens: number;
+  /** 按当前输出设置算出来的译文落点 */
+  out_path: string;
+  /** 落点已存在（开了「跳过已存在的译文」时会被跳过） */
+  out_exists: boolean;
+}
+
+/** batch_scan 的扫描选项，与 BatchStartReq 里同名字段保持一致 */
+export interface ScanOptions {
+  /** 目标语言，决定默认文件名后缀 */
+  to: string;
+  /** 空 = 内置白名单 */
+  exts: string[];
+  /** 命中任一路径段的目录名/文件名直接跳过 */
+  excludes: string[];
+  out: OutOptions;
 }
 
 export type BatchStatus = "pending" | "running" | "done" | "warn" | "failed" | "skipped";
@@ -192,6 +273,9 @@ export interface BatchStartReq {
   retry: number;
   parallel: number;
   skip_existing: boolean;
+  out: OutOptions;
+  exts: string[];
+  excludes: string[];
 }
 
 export type SegmentMode = "paragraph" | "sentence";
@@ -202,6 +286,12 @@ export interface Segment {
   dst: string;
   status: "idle" | "running" | "done" | "error";
   message: string;
+  /** 回译结果，只读展示（不参与导出） */
+  back?: string;
+  /** 生成 dst 时的 src 指纹；与当前 src 不一致即视为译文过期 */
+  src_hash?: string;
+  /** 译文是否过期（改原文时由编辑器写入，缺失时按指纹兜底判断） */
+  stale?: boolean;
 }
 
 export interface LogLine {

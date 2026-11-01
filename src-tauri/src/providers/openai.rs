@@ -1,4 +1,4 @@
-//! OpenAI 兼容后端：硅基流动 / LM Studio / 自定义平台共用同一条链路。
+//! OpenAI 兼容后端：硅基流动 / LM Studio / 用户自建 OpenAI 平台共用同一条链路。
 
 use super::{Cred, Target, TranslateOne};
 use crate::net;

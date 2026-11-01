@@ -120,11 +120,7 @@ pub async fn run(
     let from = lang::normalize(&req.from);
     let to = lang::normalize(&req.to);
 
-    let system = if req.system.trim().is_empty() {
-        prompt::build_system_prompt(&from, &to)
-    } else {
-        req.system.clone()
-    };
+    let system = prompt::system_for(&from, &to, &req.system);
 
     let export = req.export_path.as_ref().map(PathBuf::from);
     let text_hash = sha256_hex(req.text.as_bytes());

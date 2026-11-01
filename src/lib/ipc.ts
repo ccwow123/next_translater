@@ -10,10 +10,12 @@ import type {
   LegacyPreview,
   LogLine,
   ProbeResult,
+  ScanOptions,
   Segment,
   SegmentMode,
   TestResult,
   TranslateStartReq,
+  WindowBehaviorReq,
 } from "./types";
 
 /** Tauri 未就绪时的统一错误，避免每次调用都炸出未捕获 promise */
@@ -36,6 +38,12 @@ export const ipc = {
   configImport: (options: ImportOptions) =>
     call<{ config: AppConfig; imported: number }>("config_import", { options }),
   configDismissLegacy: () => call<void>("config_dismiss_legacy"),
+
+  /* ── 窗口与剪贴板 ─────────────────────────────────── */
+  /** 置顶 / 贴边收起：点击即时生效，不等 400ms 防抖落盘 */
+  windowApply: (req: WindowBehaviorReq) => call<void>("window_apply", { req }),
+  /** 状态栏的会话级暂停，不落盘 */
+  clipboardSetPaused: (paused: boolean) => call<void>("clipboard_set_paused", { paused }),
 
   /* ── 翻译 ─────────────────────────────────────────── */
   translateStart: (req: TranslateStartReq) => call<number>("translate_start", { req }),
@@ -75,12 +83,19 @@ export const ipc = {
     call<ProbeResult>("openai_probe", { baseUrl, apiKey }),
 
   /* ── 批量 ─────────────────────────────────────────── */
-  batchScan: (inputs: string[]) => call<FileEntry[]>("batch_scan", { inputs }),
+  batchScan: (inputs: string[], options?: ScanOptions) =>
+    call<FileEntry[]>("batch_scan", { inputs, options: options ?? null }),
   batchStart: (req: BatchStartReq) => call<number>("batch_start", { req }),
   batchPause: (job: number) => call<void>("batch_pause", { job }),
   batchResume: (job: number) => call<void>("batch_resume", { job }),
   batchCancel: (job: number) => call<void>("batch_cancel", { job }),
   batchRows: (job: number) => call<BatchRow[]>("batch_rows", { job }),
+  /** 当前仍在运行的任务号；切页回来 / 重开窗口时用来恢复视图 */
+  batchActive: () => call<number | null>("batch_active"),
+
+  /* ── 系统外壳 ─────────────────────────────────────── */
+  pathOpen: (path: string) => call<void>("path_open", { path }),
+  pathReveal: (path: string) => call<void>("path_reveal", { path }),
 
   /* ── 双向编辑 ─────────────────────────────────────── */
   editorRead: (paths: string[]) =>

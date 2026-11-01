@@ -1,6 +1,8 @@
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
-import type { Segment } from "@/lib/types";
+import { useMemo } from "react";
+import { diffWords } from "@/lib/diff";
 import { EDITOR } from "@/lib/strings";
+import type { Segment } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const STATUS_DOT: Record<string, string> = {
@@ -10,8 +12,15 @@ const STATUS_DOT: Record<string, string> = {
   error: "bg-danger",
 };
 
+/** 三个内容列（原文 / 译文 / 回译）共用的高度，跟着界面字号缩放 */
+const CELL_H = "h-[calc(68px*var(--font-scale,1))]";
+
 export interface EditorRowProps {
   seg: Segment;
+  /** 原文改过、译文还在：译文可能过期 */
+  stale: boolean;
+  /** 是否显示回译列 */
+  showBack: boolean;
   onPatch: (patch: Partial<Segment>) => void;
   onTranslate: () => void;
   onReverse: () => void;
@@ -19,20 +28,39 @@ export interface EditorRowProps {
   onDelete: () => void;
 }
 
-/** 一行 = 一段：左原文、右译文，行号 + 状态点 + 行级操作 */
+/** 一行 = 一段：左原文、中译文、右回译（可选），行号 + 状态点 + 行级操作 */
 export function EditorRow({
   seg,
+  stale,
+  showBack,
   onPatch,
   onTranslate,
   onReverse,
   onInsert,
   onDelete,
 }: EditorRowProps) {
+  const back = seg.back ?? "";
+  const parts = useMemo(
+    () => (showBack && back ? diffWords(seg.src, back) : []),
+    [showBack, back, seg.src],
+  );
+
   return (
-    <div className="grid grid-cols-[52px_1fr_1fr_88px] border-b border-line/60 hover:bg-bg-hover/25">
+    <div
+      className={cn(
+        "grid border-b border-line/60 hover:bg-bg-hover/25",
+        showBack ? "grid-cols-[52px_1fr_1fr_1fr_88px]" : "grid-cols-[52px_1fr_1fr_88px]",
+      )}
+    >
       <div className="flex flex-col items-center gap-1 pt-2.5">
         <span className="font-mono text-micro text-fg-subtle">{seg.index + 1}</span>
-        <span className={cn("size-1.5 rounded-full", STATUS_DOT[seg.status] ?? STATUS_DOT.idle)} />
+        <span
+          title={stale ? EDITOR.staleHint : undefined}
+          className={cn(
+            "size-1.5 rounded-full",
+            stale ? "bg-warn ring-2 ring-warn/25" : (STATUS_DOT[seg.status] ?? STATUS_DOT.idle),
+          )}
+        />
       </div>
 
       <div className="border-l border-line/60 p-1.5">
@@ -40,7 +68,10 @@ export function EditorRow({
           value={seg.src}
           spellCheck={false}
           onChange={(e) => onPatch({ src: e.target.value })}
-          className="h-[calc(68px*var(--font-scale,1))] w-full resize-none rounded-control bg-transparent px-2 py-1.5 text-tiny leading-relaxed text-fg outline-none focus:bg-bg-base/60"
+          className={cn(
+            CELL_H,
+            "w-full resize-none rounded-control bg-transparent px-2 py-1.5 text-tiny leading-relaxed text-fg outline-none focus:bg-bg-base/60",
+          )}
         />
       </div>
 
@@ -50,9 +81,49 @@ export function EditorRow({
           spellCheck={false}
           onChange={(e) => onPatch({ dst: e.target.value })}
           placeholder="—"
-          className="h-[calc(68px*var(--font-scale,1))] w-full resize-none rounded-control bg-transparent px-2 py-1.5 text-tiny leading-relaxed text-fg outline-none placeholder:text-fg-subtle/60 focus:bg-bg-base/60"
+          className={cn(
+            CELL_H,
+            "w-full resize-none rounded-control bg-transparent px-2 py-1.5 text-tiny leading-relaxed text-fg outline-none placeholder:text-fg-subtle/60 focus:bg-bg-base/60",
+          )}
         />
       </div>
+
+      {showBack ? (
+        <div className="border-l border-line/60 p-1.5">
+          {back ? (
+            <div
+              title={back}
+              className={cn(
+                CELL_H,
+                "overflow-auto whitespace-pre-wrap rounded-control bg-warn/6 px-2 py-1.5 text-tiny leading-relaxed text-fg-muted",
+              )}
+            >
+              {parts.map((p, i) =>
+                p.changed ? (
+                  <mark
+                    key={i}
+                    className="rounded-sm bg-warn/30 text-fg"
+                    title={EDITOR.backDiffHint}
+                  >
+                    {p.text}
+                  </mark>
+                ) : (
+                  <span key={i}>{p.text}</span>
+                ),
+              )}
+            </div>
+          ) : (
+            <div
+              className={cn(
+                CELL_H,
+                "rounded-control px-2 py-1.5 text-tiny leading-relaxed text-fg-subtle/50",
+              )}
+            >
+              —
+            </div>
+          )}
+        </div>
+      ) : null}
 
       <div className="flex items-start justify-center gap-0.5 pt-2">
         <button

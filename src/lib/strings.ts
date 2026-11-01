@@ -54,6 +54,8 @@ export const TRANSLATE = {
   warnSegments: "段落数与原文不一致，AI 可能吞段，请核对译文",
   emptyInput: "请先输入要翻译的文本",
   dragging: "松开鼠标载入文件",
+  addToBatch: "加入批量",
+  addToBatchHint: "把当前文件加入批量队列，统一处理",
 } as const;
 
 export const BATCH = {
@@ -63,6 +65,8 @@ export const BATCH = {
   pause: "暂停",
   resume: "继续",
   stop: "停止",
+  rerunFailed: "重跑失败项",
+  rerunHint: "只重跑本次失败的文件，其它行的状态保持不变",
   parallel: "并行数",
   parallelLocked: "该后端按调用计费，并行固定为 1",
   files: "文件数",
@@ -70,11 +74,13 @@ export const BATCH = {
   tokens: "预估 Token",
   failed: "失败",
   skipExisting: "跳过已存在的译文",
-  empty: "还没有加入文件。选择一个文件夹，或读取一行一个路径的清单。",
+  empty: "还没有加入文件。选择一个文件夹、读取一行一个路径的清单，或把文件/文件夹直接拖进这个窗口。",
+  dragging: "松开鼠标加入文件（文件夹会自动递归展开）",
   colFile: "文件",
   colChars: "字符",
   colTokens: "Token",
   colStatus: "状态",
+  colActions: "操作",
   reportAt: (p: string) => `报告已写入 ${p}`,
   statusPending: "等待",
   statusRunning: "翻译中",
@@ -82,11 +88,60 @@ export const BATCH = {
   statusWarn: "告警",
   statusFailed: "失败",
   statusSkipped: "跳过",
+
+  /* 列表管理 */
+  clear: "清空列表",
+  clearConfirm: "清空后列表与各文件状态都会丢失，确定清空？",
+  removeEntry: "从列表移除",
+  revealFile: "在资源管理器中定位",
+  openResult: "打开译文",
+  proofread: "在双向编辑中校对",
+  searchPlaceholder: "搜索文件名或路径",
+  sortName: "按名称",
+  sortChars: "按字符数",
+  filterAll: "全部",
+  filterPending: "等待",
+  filterRunning: "翻译中",
+  filterDone: "完成",
+  filterFailed: "失败",
+  filterSkipped: "跳过",
+
+  /* 进度 */
+  progress: (done: number, total: number) =>
+    `已完成 ${done} / ${total}（${total ? Math.round((done / total) * 100) : 0}%）`,
+  willSkip: (n: number) => `${n} 个已有译文，将跳过`,
+  outExists: "已有同名译文，开始后会被跳过",
+
+  /* 选项 */
+  options: "输出与扫描",
+  optionsHint: "改动只影响之后加入的文件；已加入的列表可用「重新预检」刷新。",
+  skipExistingHint: "目标位置已有同名译文时直接跳过，不覆盖",
+  outDir: "输出目录",
+  outDirHint: "留空表示写回源文件旁边",
+  pickOutDir: "选择目录",
+  outDirClear: "改用源目录",
+  suffix: "文件名后缀",
+  suffixHint: "留空用「-目标语言翻译」，例如 -en 或 _译文",
+  keepTree: "保留目录结构",
+  keepTreeHint: "指定输出目录时，按源目录的相对路径分开放",
+  exts: "扫描扩展名",
+  extsHint: "逗号分隔，留空用内置白名单 md/markdown/txt/text/json",
+  excludes: "排除目录 / 文件",
+  excludesHint: "逗号分隔，命中任一路径段即跳过，例如 .git、node_modules",
+  rescan: "重新预检",
+  rescanDone: "已按当前设置重新扫描",
+
+  /* 报告 */
+  openReport: "打开报告",
+  openReportDir: "打开报告目录",
+  reportMissing: "报告文件不存在",
 } as const;
 
 export const EDITOR = {
   loadSource: "加载原文",
   loadPair: "加载原文+译文",
+  addToBatch: "加入批量",
+  addToBatchHint: "把当前原文加入批量队列，统一处理",
   mode: "分段方式",
   paragraph: "按段落",
   sentence: "按句子",
@@ -102,10 +157,17 @@ export const EDITOR = {
   colIndex: "#",
   colSource: "原文",
   colTarget: "译文",
+  colBack: "回译",
   filterAll: "全部",
   filterIdle: "未译",
   filterDone: "已译",
   filterError: "异常",
+  showBack: "显示回译",
+  hideBack: "隐藏回译",
+  staleHint: "原文改过，这条译文可能已经过期，建议重新翻译本段",
+  backDiffHint: "与原文不一致的片段",
+  undo: "撤销（Ctrl+Z）",
+  redo: "重做（Ctrl+Shift+Z）",
 } as const;
 
 export const SETTINGS = {
@@ -113,6 +175,7 @@ export const SETTINGS = {
   platforms: "OpenAI 平台",
   prompts: "提示词与质量",
   appearance: "外观",
+  behavior: "窗口与剪贴板",
   logs: "日志",
   help: "帮助",
   testConnection: "测试连接",
@@ -126,8 +189,11 @@ export const SETTINGS = {
   maxTokens: "最大输出 token",
   retry: "失败重试次数",
   parallel: "并行数",
-  systemPrompt: "系统提示词",
-  resetPrompt: "恢复默认",
+  systemPrompt: "附加提示词",
+  resetPrompt: "清空自定义",
+  systemPromptHint:
+    "角色与语言方向由程序按当前语言对动态生成（含批量、反译），这里只写风格与约束，" +
+    "可用 {from} / {to} 引用实际方向。留空即只用内置要求；只有 LLM 类后端会用到这段。",
   themeDark: "深色",
   themeLight: "浅色",
   themeSystem: "跟随系统",
@@ -143,6 +209,66 @@ export const SETTINGS = {
   levelAll: "全部级别",
   importLegacy: "从旧版导入",
   about: "关于",
+} as const;
+
+export const BEHAVIOR = {
+  /* 侧边栏图钉 */
+  pin: "置顶",
+  pinned: "已置顶",
+  pinHint: "窗口置顶：始终浮在其他程序之上（点击切换）",
+
+  /* 窗口组 */
+  windowTitle: "窗口",
+  alwaysOnTop: "置顶窗口",
+  alwaysOnTopHint: "始终浮在其他程序之上；侧边栏「设置」下方的图钉是同一个开关。",
+  autoHide: "贴边自动收起",
+  autoHideHint:
+    "窗口贴住屏幕左/右/上边后，鼠标离开片刻就收成一条窄边；鼠标移回条带、或点任务栏重新聚焦即可展开。",
+  autoHideDelay: "收起延迟",
+  autoHideDelayUnit: "ms",
+  autoHideDelayHint: "鼠标离开窗口多久后收起，越短越灵敏、也越容易误触。",
+  autoHideStrip: "可见宽度",
+  autoHideStripUnit: "px",
+  autoHideStripHint: "收起后留在屏幕边缘的条带宽度，太窄不好点回来。",
+  autoHideLimits: "下边不支持（任务栏在那里）；窗口最大化时不会收起。",
+
+  /* 剪贴板组 */
+  clipboardTitle: "剪贴板",
+  watch: "监控剪贴板",
+  watchHint: "复制文本后自动读取，界面只显示字数；内容只在内存里，不写日志、不落盘。",
+  autoTranslate: "自动翻译",
+  autoTranslateHint:
+    "读到新内容就用当前后端与语言方向翻译，译文出现在「翻译」页。监控关闭时不可用。",
+  maxChars: "忽略超长内容",
+  maxCharsUnit: "字符",
+  maxCharsHint: "超过这个字符数直接忽略，避免误复制大段文本触发计费调用。",
+  privacy:
+    "剪贴板里可能是密码、密钥或别人的私聊。建议只在需要时打开监控；复制敏感内容前先用状态栏的监控图标临时暂停。",
+} as const;
+
+export const CLIP = {
+  /* 状态栏指示 */
+  watching: "剪贴板监控中（点击暂停）",
+  paused: "剪贴板监控已暂停（点击恢复）",
+  badgeWatching: "监控中",
+  badgePaused: "已暂停",
+  pausedStatus: "剪贴板监控已暂停，复制内容不会被读取",
+  resumedStatus: "剪贴板监控已恢复",
+
+  /* 状态栏消息 */
+  read: (n: number) => `已读取剪贴板（${n} 字）`,
+  translated: (n: number) => `剪贴板翻译完成（${n} 字）`,
+  translating: "剪贴板翻译中…",
+  failedOnce: "剪贴板自动翻译失败，之后只在这里提示",
+  tooLong: (n: number) => `剪贴板内容 ${n} 字，超过上限已忽略`,
+  sameLanguage: (lang: string) => `判定为${lang}，与目标语言相同，已跳过`,
+  busy: "已有翻译任务在跑，剪贴板自动翻译本次让路",
+
+  /* 翻译页胶囊 */
+  pillNew: (n: number) => `剪贴板有新内容 · ${n} 字`,
+  pillLocked: "已锁定 · 恢复自动填入",
+  pillRunning: "剪贴板翻译中…",
+  pillFailed: "剪贴板翻译失败 · 填入重试",
 } as const;
 
 export const LEGACY = {

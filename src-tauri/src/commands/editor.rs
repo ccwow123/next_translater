@@ -86,11 +86,12 @@ pub async fn editor_translate_one(
     let target = providers::resolve(&cfg, &req.backend)?;
     let from = lang::normalize(&req.from);
     let to = lang::normalize(&req.to);
-    let system = if req.system.trim().is_empty() {
-        prompt::build_system_prompt(&from, &to)
-    } else {
-        req.system.clone()
-    };
+    // 「自动检测」只能当源语言：目标语言为 auto 时后端不认（彩云会拼出 zh2auto），
+    // 大模型也会退化成「翻译回其源语言」，等于不遵循目标语言设置
+    if to == lang::AUTO_LANG {
+        return Err("目标语言不能是「自动检测」，请先把语言方向设成具体语言".into());
+    }
+    let system = prompt::system_for(&from, &to, &req.system);
 
     let mut last = String::new();
     for attempt in 0..=req.retry {

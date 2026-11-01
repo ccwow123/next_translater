@@ -134,47 +134,19 @@ pub fn resolve(cfg: &AppConfig, backend: &str) -> Result<Target, String> {
                 },
             }
         }
-        "siliconflow" => {
-            if p.siliconflow.model.trim().is_empty() {
-                return Err("硅基流动还没有选择模型".into());
-            }
-            Target {
-                kind: BackendKind::OpenAiCompat,
-                label: "硅基流动".into(),
-                cred: Cred::OpenAi {
-                    api_key: p.siliconflow.api_key.trim().to_string(),
-                    base_url: p.siliconflow.base_url.trim().to_string(),
-                    model: p.siliconflow.model.trim().to_string(),
-                },
-            }
-        }
-        "lmstudio" => {
-            if p.lmstudio.model.trim().is_empty() {
-                return Err("LM Studio 还没有选择模型".into());
-            }
-            Target {
-                kind: BackendKind::OpenAiCompat,
-                label: "LM Studio 本地".into(),
-                cred: Cred::OpenAi {
-                    api_key: "lm-studio".into(),
-                    base_url: p.lmstudio.base_url.trim().to_string(),
-                    model: p.lmstudio.model.trim().to_string(),
-                },
-            }
-        }
         other if other.starts_with("custom:") => {
             let name = &other[7..];
             let plat = cfg
                 .custom_platforms
                 .iter()
                 .find(|p| p.name == name)
-                .ok_or_else(|| format!("找不到自定义平台「{name}」"))?;
+                .ok_or_else(|| format!("找不到 OpenAI 平台「{name}」"))?;
             if plat.model.trim().is_empty() {
-                return Err(format!("自定义平台「{name}」还没有填模型"));
+                return Err(format!("OpenAI 平台「{name}」还没有填模型"));
             }
             Target {
                 kind: BackendKind::OpenAiCompat,
-                label: format!("自定义·{name}"),
+                label: format!("OpenAI·{name}"),
                 cred: Cred::OpenAi {
                     api_key: plat.api_key.trim().to_string(),
                     base_url: plat.base_url.trim().to_string(),

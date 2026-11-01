@@ -48,12 +48,35 @@ export default {
           "monospace",
         ],
       },
+      // 字号全部按 --font-scale 倍率计算，设置里的字体滑块只改这一个变量。
+      // 行高同样参与缩放，避免大字配小行高导致裁切。
       fontSize: {
-        title: ["20px", { lineHeight: "28px", fontWeight: "600" }],
-        section: ["13px", { lineHeight: "20px", fontWeight: "600", letterSpacing: "0.02em" }],
-        body: ["13px", { lineHeight: "1.55" }],
-        tiny: ["12px", { lineHeight: "18px" }],
-        code: ["12px", { lineHeight: "1.6" }],
+        title: [
+          "calc(20px * var(--font-scale, 1))",
+          { lineHeight: "calc(28px * var(--font-scale, 1))", fontWeight: "600" },
+        ],
+        section: [
+          "calc(13px * var(--font-scale, 1))",
+          {
+            lineHeight: "calc(20px * var(--font-scale, 1))",
+            fontWeight: "600",
+            letterSpacing: "0.02em",
+          },
+        ],
+        body: ["calc(13px * var(--font-scale, 1))", { lineHeight: "1.55" }],
+        tiny: [
+          "calc(12px * var(--font-scale, 1))",
+          { lineHeight: "calc(18px * var(--font-scale, 1))" },
+        ],
+        code: ["calc(12px * var(--font-scale, 1))", { lineHeight: "1.6" }],
+        micro: [
+          "calc(11px * var(--font-scale, 1))",
+          { lineHeight: "calc(16px * var(--font-scale, 1))" },
+        ],
+        nano: [
+          "calc(10px * var(--font-scale, 1))",
+          { lineHeight: "calc(14px * var(--font-scale, 1))" },
+        ],
       },
       borderRadius: {
         panel: "10px",

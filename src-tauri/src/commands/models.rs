@@ -12,6 +12,27 @@ pub struct TestResult {
     pub latency_ms: u128,
 }
 
+/// 新增/编辑 OpenAI 平台时的探测结果：能否连通 + 拉到的模型列表
+#[derive(Serialize)]
+pub struct ProbeResult {
+    pub ok: bool,
+    pub message: String,
+    pub latency_ms: u128,
+    pub models: Vec<String>,
+}
+
+/// 校验表单里手填的接口地址：必须是 http(s)，并去掉尾部斜杠
+fn normalize_base_url(raw: &str) -> Result<String, String> {
+    let url = raw.trim().trim_end_matches('/');
+    if url.is_empty() {
+        return Err("请先填写接口地址".into());
+    }
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return Err("接口地址需以 http:// 或 https:// 开头".into());
+    }
+    Ok(url.to_string())
+}
+
 fn openai_creds(cfg: &AppConfig, backend: &str) -> Result<(String, String), String> {
     let target = resolve(cfg, backend)?;
     match target.cred {
@@ -32,6 +53,34 @@ pub async fn models_list(
     let mut models = openai::list_models(&base_url, &api_key).await?;
     models.sort();
     Ok(models)
+}
+
+/// 用表单里尚未保存的地址/密钥探测 OpenAI 兼容接口，一次返回连通性 + 模型列表
+#[tauri::command]
+pub async fn openai_probe(base_url: String, api_key: String) -> Result<ProbeResult, String> {
+    let base = normalize_base_url(&base_url)?;
+    let started = Instant::now();
+    let outcome = openai::list_models(&base, api_key.trim()).await;
+    let latency_ms = started.elapsed().as_millis();
+
+    Ok(match outcome {
+        Ok(mut models) => {
+            models.sort();
+            let count = models.len();
+            ProbeResult {
+                ok: true,
+                message: format!("连接成功，可用模型 {count} 个"),
+                latency_ms,
+                models,
+            }
+        }
+        Err(e) => ProbeResult {
+            ok: false,
+            message: e,
+            latency_ms,
+            models: Vec::new(),
+        },
+    })
 }
 
 /// 测试连接：LLM 类拉模型列表，专用 API 类翻一句 "hello" 探活

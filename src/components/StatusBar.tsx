@@ -1,7 +1,10 @@
-import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
-import { BACKEND } from "@/lib/strings";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, ClipboardX, Loader2 } from "lucide-react";
+import { useEffect } from "react";
+import { ipc } from "@/lib/ipc";
+import { BACKEND, CLIP } from "@/lib/strings";
 import type { BackendId } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useClipboard } from "@/store/clipboard";
 import { useConfig } from "@/store/config";
 import { useUi } from "@/store/ui";
 
@@ -15,7 +18,26 @@ export function backendLabel(id: BackendId | string): string {
 export function StatusBar() {
   const backend = useConfig((s) => s.config.backend);
   const dirty = useConfig((s) => s.dirty);
-  const { message, tone, progress } = useUi();
+  const watch = useConfig((s) => s.config.clipboard.watch);
+  const paused = useClipboard((s) => s.paused);
+  const setPaused = useClipboard((s) => s.setPaused);
+  const { message, tone, progress, setStatus } = useUi();
+
+  // 监控被关掉时把会话级暂停一起复位，否则下次打开监控会莫名其妙「不工作」
+  useEffect(() => {
+    if (watch || !paused) return;
+    setPaused(false);
+    void ipc.clipboardSetPaused(false).catch(() => undefined);
+  }, [watch, paused, setPaused]);
+
+  const toggleWatch = () => {
+    const next = !paused;
+    setPaused(next);
+    void ipc
+      .clipboardSetPaused(next)
+      .catch((e) => console.error("[clipboard] 暂停切换失败", e));
+    setStatus(next ? CLIP.pausedStatus : CLIP.resumedStatus, next ? "idle" : "ok");
+  };
 
   const pct =
     progress && progress.total > 0
@@ -45,6 +67,29 @@ export function StatusBar() {
         {tone === "error" ? <AlertTriangle className="size-3 shrink-0" /> : null}
         <span className="truncate">{message}</span>
       </span>
+
+      {watch ? (
+        <>
+          <span className="h-3 w-px bg-line" />
+          <button
+            type="button"
+            onClick={toggleWatch}
+            aria-pressed={paused}
+            title={paused ? CLIP.paused : CLIP.watching}
+            className={cn(
+              "flex shrink-0 items-center gap-1 transition-colors duration-120",
+              paused ? "text-fg-subtle hover:text-fg" : "text-accent hover:text-fg",
+            )}
+          >
+            {paused ? (
+              <ClipboardX className="size-3" strokeWidth={2} />
+            ) : (
+              <ClipboardCheck className="size-3" strokeWidth={2} />
+            )}
+            <span className="text-micro">{paused ? CLIP.badgePaused : CLIP.badgeWatching}</span>
+          </button>
+        </>
+      ) : null}
 
       {dirty ? <span className="shrink-0 text-fg-subtle">配置未保存</span> : null}
 

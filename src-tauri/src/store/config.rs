@@ -81,7 +81,9 @@ fn all_sealed(cfg: &AppConfig) -> bool {
 pub fn load() -> (AppConfig, Vec<String>) {
     let path = paths::config_path();
     if !path.exists() {
-        return (AppConfig::default(), Vec::new());
+        let mut cfg = AppConfig::default();
+        cfg.normalize();
+        return (cfg, Vec::new());
     }
     match atomic::read_text(&path) {
         Ok(text) => match serde_json::from_str::<AppConfig>(&text) {

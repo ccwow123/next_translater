@@ -9,6 +9,7 @@
 
 use crate::paths;
 use crate::store::crypto;
+use crate::text::prompt;
 use crate::store::schema::{
     Accent, AppConfig, BaiduConfig, CaiyunConfig, CustomPlatform, SiliconflowConfig, TencentConfig,
     Theme, WindowState,
@@ -146,7 +147,14 @@ fn parse_geometry(s: &str) -> Option<WindowState> {
     let h: u32 = parts[0].trim_start_matches('+').parse().ok()?;
     let x = parts.get(1).and_then(|v| v.parse::<i32>().ok());
     let y = parts.get(2).and_then(|v| v.parse::<i32>().ok());
-    Some(WindowState { w, h, x, y })
+    // 旧版只存几何；窗口行为字段用默认值（全关）
+    Some(WindowState {
+        w,
+        h,
+        x,
+        y,
+        ..WindowState::default()
+    })
 }
 
 fn backend_from_legacy(name: &str) -> String {
@@ -440,9 +448,15 @@ pub fn import(options: &ImportOptions, current: &AppConfig) -> Result<(AppConfig
         out.accent = src.accent;
         out.max_tokens = src.max_tokens;
         if !src.system.is_empty() {
-            out.system = src.system.clone();
+            // 旧版存的是整段提示词（角色句写死了方向），导入时剥成「附加要求」
+            out.system = prompt::migrate_legacy_system(&src.system).unwrap_or_else(|| src.system.clone());
         }
-        out.window = src.window.clone();
+        // 只搬几何：`src.window` 的行为字段（置顶/贴边收起）来自 `WindowState::default()`，
+        // 整块覆盖会把用户当前的窗口开关重置成「全关」
+        out.window.w = src.window.w;
+        out.window.h = src.window.h;
+        out.window.x = src.window.x;
+        out.window.y = src.window.y;
         n += 1;
     }
 

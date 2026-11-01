@@ -1,3 +1,4 @@
+pub mod clipboard;
 pub mod commands;
 pub mod jobs;
 pub mod logging;
@@ -8,6 +9,7 @@ pub mod state;
 pub mod store;
 pub mod text;
 pub mod webview2;
+pub mod window_ctl;
 
 use tauri::Manager;
 
@@ -41,6 +43,11 @@ pub fn run() {
                 "应用启动，配置目录 {}",
                 paths::app_dir().to_string_lossy()
             ));
+
+            // 窗口几何 / 置顶要在首帧之前还原，否则会先闪一下中置再跳走
+            window_ctl::restore(app.handle());
+            window_ctl::spawn(app.handle().clone());
+            clipboard::spawn(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -49,14 +56,19 @@ pub fn run() {
             commands::config::config_import_preview,
             commands::config::config_import,
             commands::config::config_dismiss_legacy,
+            commands::window::window_apply,
+            commands::clipboard::clipboard_set_paused,
             commands::logs::logs_tail,
             commands::logs::logs_open_dir,
             commands::models::models_list,
             commands::models::connection_test,
+            commands::models::openai_probe,
             commands::translate::translate_start,
             commands::translate::translate_cancel,
             commands::files::file_read,
             commands::files::file_write,
+            commands::files::path_open,
+            commands::files::path_reveal,
             commands::files::desktop_report_path,
             commands::batch::batch_scan,
             commands::batch::batch_start,
@@ -64,6 +76,7 @@ pub fn run() {
             commands::batch::batch_resume,
             commands::batch::batch_cancel,
             commands::batch::batch_rows,
+            commands::batch::batch_active,
             commands::editor::editor_read,
             commands::editor::editor_segment,
             commands::editor::editor_translate_one,

@@ -1,5 +1,6 @@
 import { Columns2, Layers, Languages, Settings2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { PinToggle } from "@/components/PinToggle";
 import { PAGES, type PageKey } from "@/lib/nav";
 import { APP } from "@/lib/strings";
 import { cn } from "@/lib/utils";
@@ -60,6 +61,11 @@ export function Sidebar({ active, onChange }: SidebarProps) {
             </button>
           );
         })}
+
+        {/* 导航之后是「窗口级」开关，与页面导航用一条分隔线隔开 */}
+        <div className="mt-1 flex flex-col gap-1 border-t border-line pt-1">
+          <PinToggle />
+        </div>
       </nav>
 
       <div className="shrink-0 px-2 pb-2.5 text-center">

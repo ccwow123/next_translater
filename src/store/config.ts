@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { ipc } from "@/lib/ipc";
-import type { Accent, AppConfig, Theme } from "@/lib/types";
+import type { Accent, AppConfig, Theme, WindowState } from "@/lib/types";
 
 const ACCENTS: Accent[] = ["blue", "violet", "teal", "amber", "rose"];
 
@@ -16,7 +16,7 @@ export function clampFontScale(v: number | undefined | null): number {
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
-  version: 3,
+  version: 4,
   backend: "baidu",
   from: "自动检测",
   to: "中文",
@@ -27,7 +27,18 @@ export const DEFAULT_CONFIG: AppConfig = {
   retry: 2,
   parallel: 3,
   system: "",
-  window: { w: 1280, h: 840, x: null, y: null },
+  // 几何 0 / null = 从未记录，启动沿用 tauri.conf 的中置尺寸
+  window: {
+    w: 0,
+    h: 0,
+    x: null,
+    y: null,
+    always_on_top: false,
+    auto_hide: false,
+    auto_hide_delay_ms: 700,
+    auto_hide_strip_px: 8,
+  },
+  clipboard: { watch: false, auto_translate: false, max_chars: 8000 },
   providers: {
     baidu: { appid: "", secret: "", mode: "llm" },
     siliconflow: {
@@ -90,11 +101,23 @@ interface ConfigState {
     key: K,
     patch: Partial<AppConfig["providers"][K]>,
   ) => void;
+  /**
+   * 改窗口行为（置顶 / 贴边收起 / 延迟 / 条宽）。
+   * 置顶与收起是「点下去必须立刻看到」的开关，所以除了 400ms 防抖落盘，
+   * 还会立刻下发 `window_apply`；侧边栏图钉与设置页共用这一条路径。
+   */
+  setWindowBehavior: (p: Partial<WindowState>) => void;
   save: () => Promise<void>;
   setLegacy: (v: import("@/lib/types").LegacyPreview | null) => void;
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 统一的落盘节流：任意 patch 都是 400ms 内合并成一次 config_save */
+function scheduleSave(get: () => ConfigState) {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void get().save(), 400);
+}
 
 export const useConfig = create<ConfigState>((set, get) => ({
   config: DEFAULT_CONFIG,
@@ -129,8 +152,7 @@ export const useConfig = create<ConfigState>((set, get) => ({
     if (p.theme || p.accent || p.font_scale !== undefined) {
       applyAppearance(next.theme, next.accent, next.font_scale);
     }
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => void get().save(), 400);
+    scheduleSave(get);
   },
 
   patchProvider: (key, patch) => {
@@ -140,8 +162,26 @@ export const useConfig = create<ConfigState>((set, get) => ({
       [key]: { ...cur.providers[key], ...patch },
     };
     set({ config: { ...cur, providers }, dirty: true });
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => void get().save(), 400);
+    scheduleSave(get);
+  },
+
+  setWindowBehavior: (p) => {
+    const cur = get().config;
+    const window = { ...cur.window, ...p };
+    set({ config: { ...cur, window }, dirty: true });
+    scheduleSave(get);
+
+    // 只给「开关类」字段做即时生效；拖延迟/条宽滑块时交给防抖后的 config_save，
+    // 否则每拖一格都发一次跨进程调用
+    if (p.always_on_top === undefined && p.auto_hide === undefined) return;
+    void ipc
+      .windowApply({
+        always_on_top: window.always_on_top,
+        auto_hide: window.auto_hide,
+        auto_hide_delay_ms: window.auto_hide_delay_ms,
+        auto_hide_strip_px: window.auto_hide_strip_px,
+      })
+      .catch((e) => console.error("[window] 即时生效失败", e));
   },
 
   save: async () => {
@@ -150,9 +190,15 @@ export const useConfig = create<ConfigState>((set, get) => ({
     set({ saving: true });
     await ipc
       .configSave(config)
-      .then(() => set({ dirty: false }))
+      // 只有写的时候配置没再变才清脏标记；写盘期间来的 patch 必须留着重写一次
+      .then(() => {
+        if (get().config === config) set({ dirty: false });
+      })
       .catch((e) => console.error("[config] 保存失败", e))
       .finally(() => set({ saving: false }));
+
+    // 拖动窗口这类高频 patch 会撞上「正在保存」，那一轮的定时器已经被消耗掉了
+    if (get().dirty) scheduleSave(get);
   },
 
   setLegacy: (v) => set({ legacy: v }),

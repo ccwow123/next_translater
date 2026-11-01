@@ -1,17 +1,18 @@
-import { RotateCcw } from "lucide-react";
+import { Eraser } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { SETTINGS } from "@/lib/strings";
 import { useConfig } from "@/store/config";
 
-/** 旧版 build_system_prompt 的四分支输出，作为「恢复默认」的兜底文案 */
-const DEFAULT_PROMPT =
-  "你是一名专业的自动识别源语言的翻译，请先判断源文本是什么语言，再将其完整翻译为中文。要求：\n" +
-  "1. 忠实原文，保持段落结构、换行和标点。\n" +
-  "2. 保留原文中的 Markdown 排版标记（如 **加粗**、*斜体*、[链接文字](url)、行内代码 `code`），只翻译其中的文字内容，不要改动这些标记。\n" +
-  "3. 术语规范，说明性语气，保持科普基调。\n" +
-  "4. 只输出译文本身，不要任何解释、开头语或结尾语。";
+/**
+ * 占位示例：只描述风格与约束，不写语言方向。
+ * 角色句和要求由程序按当前语言对动态生成，这里的内容只会追加在后面。
+ */
+const EXAMPLE_EXTRA =
+  "术语按项目 glossary 统一；人名首次出现时保留原文。\n" +
+  "语气正式，不添加原文没有的过渡句。\n" +
+  "可用 {from} / {to} 引用当前方向，例如：本段按 {from} → {to} 处理。";
 
 export function Prompts() {
   const system = useConfig((s) => s.config.system);
@@ -29,8 +30,9 @@ export function Prompts() {
             size="sm"
             variant="ghost"
             className="ml-auto"
-            icon={<RotateCcw className="size-3.5" />}
-            onClick={() => patch({ system: DEFAULT_PROMPT })}
+            icon={<Eraser className="size-3.5" />}
+            disabled={!system}
+            onClick={() => patch({ system: "" })}
           >
             {SETTINGS.resetPrompt}
           </Button>
@@ -38,12 +40,12 @@ export function Prompts() {
         <Textarea
           rows={10}
           value={system}
-          placeholder={DEFAULT_PROMPT}
+          placeholder={EXAMPLE_EXTRA}
           onChange={(e) => patch({ system: e.target.value })}
           className="min-h-[180px]"
         />
         <p className="text-tiny text-fg-subtle">
-          留空则按当前语言方向自动生成角色设定；只有 LLM 类后端会使用这段提示词。
+          {SETTINGS.systemPromptHint}
         </p>
       </section>
 

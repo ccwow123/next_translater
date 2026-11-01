@@ -17,7 +17,9 @@ Thumbs.db
 
 # 本地临时
 .tmp
+temp/
 .codebuddy
 docs
 release
 .claude-docs
+.mimosa

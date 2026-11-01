@@ -4,6 +4,7 @@ import { SETTINGS } from "@/lib/strings";
 import { cn } from "@/lib/utils";
 import { Appearance } from "./Appearance";
 import { Backends } from "./Backends";
+import { Behavior } from "./Behavior";
 import { CustomPlatforms } from "./CustomPlatforms";
 import { Help } from "./Help";
 import { Logs } from "./Logs";
@@ -13,13 +14,21 @@ export interface SettingsPageProps {
   hint: string;
 }
 
-type SectionKey = "backends" | "platforms" | "prompts" | "appearance" | "logs" | "help";
+type SectionKey =
+  | "backends"
+  | "platforms"
+  | "prompts"
+  | "appearance"
+  | "behavior"
+  | "logs"
+  | "help";
 
 const SECTIONS: { key: SectionKey; label: string }[] = [
   { key: "backends", label: SETTINGS.backends },
   { key: "platforms", label: SETTINGS.platforms },
   { key: "prompts", label: SETTINGS.prompts },
   { key: "appearance", label: SETTINGS.appearance },
+  { key: "behavior", label: SETTINGS.behavior },
   { key: "logs", label: SETTINGS.logs },
   { key: "help", label: SETTINGS.help },
 ];
@@ -62,6 +71,7 @@ export function SettingsPage({ hint }: SettingsPageProps) {
           {section === "platforms" ? <CustomPlatforms /> : null}
           {section === "prompts" ? <Prompts /> : null}
           {section === "appearance" ? <Appearance /> : null}
+          {section === "behavior" ? <Behavior /> : null}
           {section === "logs" ? <Logs /> : null}
           {section === "help" ? <Help /> : null}
         </div>

@@ -1,22 +1,28 @@
 import {
   AlertTriangle,
   ArrowRight,
+  ClipboardPaste,
   Copy,
   Eraser,
   FileDown,
   FileText,
+  ListPlus,
+  Loader2,
+  Lock,
   StopCircle,
 } from "lucide-react";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackendSelect, LangPair } from "@/components/BackendSelect";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
-import { isTauri, onEvent, rafThrottle } from "@/lib/events";
+import { onEvent, rafThrottle } from "@/lib/events";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { ipc } from "@/lib/ipc";
-import { TRANSLATE } from "@/lib/strings";
+import { CLIP, TRANSLATE } from "@/lib/strings";
 import type { TranslateDonePayload } from "@/lib/types";
+import { addPathsToBatch } from "@/store/batch";
+import { useClipboard } from "@/store/clipboard";
 import { useConfig } from "@/store/config";
 import { useUi } from "@/store/ui";
 
@@ -41,11 +47,16 @@ export function TranslatePage({ hint }: TranslatePageProps) {
   const outRef = useRef<HTMLTextAreaElement>(null);
   const bufRef = useRef<string[]>([]);
   const [busy, setBusy] = useState(false);
+  /** 供剪贴板 effect 读最新值，又不把它放进依赖（否则翻译结束会误触发一次填入） */
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const [job, setJob] = useState<number | null>(null);
   const [exportMode, setExportMode] = useState(false);
   const [chars, setChars] = useState(0);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
+  /** 当前输入来自哪个文件，用于「加入批量」 */
+  const [srcPath, setSrcPath] = useState("");
 
   const setStatus = useUi((s) => s.setStatus);
   const setProgress = useUi((s) => s.setProgress);
@@ -57,6 +68,63 @@ export function TranslatePage({ hint }: TranslatePageProps) {
 
   const flush = useRef(rafThrottle(paint)).current;
 
+  /* ── 剪贴板自动填入 ─────────────────────────────────────────────
+     只在 owner === "program" 时才动输入框；用户一旦自己敲过 / 粘过内容
+     （onInput 或载入文件），owner 变成 "user"，剪贴板那边只挂胶囊提示。 */
+  const watch = useConfig((s) => s.config.clipboard.watch);
+  const clip = useClipboard();
+
+  const fillFromClipboard = useCallback(() => {
+    const s = useClipboard.getState();
+    s.setOwner("program");
+    if (inRef.current) {
+      inRef.current.value = s.src;
+      setChars(s.src.length);
+    }
+    setSrcPath("");
+    bufRef.current = s.dst ? s.dst.split("\n") : [];
+    paint();
+    setWarnings([]);
+  }, [paint]);
+
+  // 新内容到达：程序填的内容可以被下一次复制替换
+  useEffect(() => {
+    // 手动翻译正在进行时不动输入框：否则会出现「新原文 + 旧译文」的错配画面
+    if (busyRef.current) return;
+    if (clip.owner !== "program" || !clip.src) return;
+    if (inRef.current) {
+      inRef.current.value = clip.src;
+      setChars(clip.src.length);
+    }
+    setSrcPath("");
+    bufRef.current = [];
+    paint();
+    setWarnings([]);
+    // 有意只跟 seq：src 与 seq 在同一次 set 里更新，避免重复重填
+  }, [clip.seq]);
+
+  // 译文到达
+  useEffect(() => {
+    if (clip.owner !== "program" || !clip.dst) return;
+    bufRef.current = clip.dst.split("\n");
+    paint();
+    setWarnings([]);
+  }, [clip.dst, clip.owner, paint]);
+
+  // 挂载时补一次：页面是 key={page} 强制重挂载的，切回来要还能看到结果
+  useEffect(() => {
+    const s = useClipboard.getState();
+    if (s.owner !== "program" || !s.src) return;
+    if (inRef.current && !inRef.current.value) {
+      inRef.current.value = s.src;
+      setChars(s.src.length);
+    }
+    if (s.dst) {
+      bufRef.current = s.dst.split("\n");
+      paint();
+    }
+  }, [paint]);
+
   const loadPath = useCallback(
     async (path: string) => {
       const file = await ipc.fileRead(path).catch((e) => {
@@ -66,6 +134,9 @@ export function TranslatePage({ hint }: TranslatePageProps) {
       if (!file) return;
       if (inRef.current) inRef.current.value = file.text;
       setChars(file.text.length);
+      setSrcPath(file.path);
+      // 载入文件也算「用户接管输入框」，剪贴板内容不该再把文件冲掉
+      useClipboard.getState().setOwner("user");
       setStatus(`已载入 ${file.path.split(/[\\/]/).pop()}`, "ok");
     },
     [setStatus],
@@ -112,25 +183,13 @@ export function TranslatePage({ hint }: TranslatePageProps) {
     };
   }, [paint, flush, setProgress, setStatus]);
 
-  // 拖拽载入
-  useEffect(() => {
-    if (!isTauri()) return;
-    let unlisten: (() => void) | undefined;
-    void getCurrentWebview()
-      .onDragDropEvent((e) => {
-        if (e.payload.type === "over") setDragging(true);
-        else if (e.payload.type === "leave") setDragging(false);
-        else if (e.payload.type === "drop") {
-          setDragging(false);
-          const first = e.payload.paths[0];
-          if (first) void loadPath(first);
-        }
-      })
-      .then((fn) => {
-        unlisten = fn;
-      });
-    return () => unlisten?.();
-  }, [loadPath]);
+  // 拖拽载入（一次只取第一个文件）
+  useFileDrop({
+    onPaths: (paths) => {
+      if (paths[0]) void loadPath(paths[0]);
+    },
+    onHover: setDragging,
+  });
 
   const start = async () => {
     const text = inRef.current?.value ?? "";
@@ -217,21 +276,63 @@ export function TranslatePage({ hint }: TranslatePageProps) {
             <Button
               size="sm"
               variant="ghost"
+              icon={<ListPlus className="size-3.5" />}
+              title={TRANSLATE.addToBatchHint}
+              disabled={!srcPath}
+              onClick={() => void addPathsToBatch([srcPath])}
+            >
+              {TRANSLATE.addToBatch}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
               icon={<Eraser className="size-3.5" />}
               onClick={() => {
                 if (inRef.current) inRef.current.value = "";
                 setChars(0);
+                setSrcPath("");
+                // 清空后重新允许剪贴板自动填入
+                useClipboard.getState().setOwner("program");
               }}
             >
               {TRANSLATE.clear}
             </Button>
-            <span className="ml-auto font-mono text-micro text-fg-subtle">
-              {chars} {TRANSLATE.chars}
+
+            <span className="ml-auto flex items-center gap-2">
+              {watch && clip.owner === "user" && clip.src ? (
+                <button
+                  type="button"
+                  onClick={fillFromClipboard}
+                  title={CLIP.pillLocked}
+                  className="flex items-center gap-1 rounded-full bg-bg-elevated px-2 py-0.5 text-micro text-fg-muted transition-colors duration-120 hover:bg-bg-hover hover:text-fg"
+                >
+                  <Lock className="size-3" strokeWidth={2} />
+                  {CLIP.pillLocked}
+                </button>
+              ) : clip.running ? (
+                <span className="flex items-center gap-1 rounded-full bg-accent/12 px-2 py-0.5 text-micro text-accent">
+                  <Loader2 className="size-3 animate-spin" strokeWidth={2} />
+                  {CLIP.pillRunning}
+                </span>
+              ) : watch && clip.owner === "program" && clip.src && (clip.skipped || clip.error) ? (
+                <span className="flex items-center gap-1 rounded-full bg-bg-elevated px-2 py-0.5 text-micro text-fg-subtle">
+                  <ClipboardPaste className="size-3" strokeWidth={2} />
+                  {clip.error ? CLIP.pillFailed : CLIP.pillNew(clip.src.length)}
+                </span>
+              ) : null}
+
+              <span className="font-mono text-micro text-fg-subtle">
+                {chars} {TRANSLATE.chars}
+              </span>
             </span>
           </div>
           <textarea
             ref={inRef}
-            onInput={() => setChars(inRef.current?.value.length ?? 0)}
+            onInput={() => {
+              setChars(inRef.current?.value.length ?? 0);
+              // 用户自己动手了：锁定输入框，后续剪贴板内容只提示不覆盖
+              useClipboard.getState().setOwner("user");
+            }}
             spellCheck={false}
             placeholder={TRANSLATE.inputPlaceholder}
             className="min-h-0 w-full flex-1 resize-none bg-transparent px-3 py-2.5 text-body leading-[1.65] text-fg outline-none placeholder:text-fg-subtle"

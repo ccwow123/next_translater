@@ -74,9 +74,87 @@ pub fn for_filename(display: &str) -> String {
     }
 }
 
+/// 用字符集统计粗略判断一段文本的语言，返回显示名。
+///
+/// 只服务于「剪贴板内容已经是目标语言就跳过翻译」这一个用途，不追求准确率：
+/// - 假名 / 谚文是专有文字，出现即判定（日文里必然有假名，中文里不会有）
+/// - 汉字 / 西里尔 / 拉丁三者取占优者，且必须**严格过半**，避免「中文里夹英文」被误判
+/// - 法文与德文无法与英文可靠区分，一律按英文参与比较
+/// - 纯汉字且没有假名的日文会被判成中文（已知局限）
+/// - 纯数字、纯符号、样本不足返回 `None`，调用方不跳过
+pub fn detect_display(text: &str) -> Option<&'static str> {
+    let mut zh = 0usize;
+    let mut kana = 0usize;
+    let mut ko = 0usize;
+    let mut ru = 0usize;
+    let mut latin = 0usize;
+
+    for c in text.chars().filter(|c| !c.is_whitespace()).take(200) {
+        let u = c as u32;
+        if (0x3040..=0x30FF).contains(&u) || (0x31F0..=0x31FF).contains(&u) {
+            kana += 1;
+        } else if (0xAC00..=0xD7AF).contains(&u)
+            || (0x1100..=0x11FF).contains(&u)
+            || (0x3130..=0x318F).contains(&u)
+        {
+            ko += 1;
+        } else if (0x4E00..=0x9FFF).contains(&u)
+            || (0x3400..=0x4DBF).contains(&u)
+            || (0xF900..=0xFAFF).contains(&u)
+        {
+            zh += 1;
+        } else if (0x0400..=0x04FF).contains(&u) {
+            ru += 1;
+        } else if c.is_alphabetic() {
+            latin += 1;
+        }
+    }
+
+    if kana > 0 {
+        return Some("日文");
+    }
+    if ko > 0 && ko >= zh {
+        return Some("韩文");
+    }
+
+    let total = zh + ru + latin;
+    if total == 0 {
+        return None;
+    }
+    let (n, name) = if zh >= ru && zh >= latin {
+        (zh, "中文")
+    } else if ru >= latin {
+        (ru, "俄文")
+    } else {
+        (latin, "英文")
+    };
+    if n * 2 > total {
+        Some(name)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_by_script() {
+        assert_eq!(detect_display("这是一段中文原文"), Some("中文"));
+        assert_eq!(detect_display("これは日本語のテキストです"), Some("日文"));
+        assert_eq!(detect_display("안녕하세요 반갑습니다"), Some("韩文"));
+        assert_eq!(detect_display("Это русский текст"), Some("俄文"));
+        assert_eq!(detect_display("Hello world, this is a test."), Some("英文"));
+    }
+
+    #[test]
+    fn refuses_to_guess_on_poor_evidence() {
+        assert_eq!(detect_display(""), None);
+        assert_eq!(detect_display("12345 !!! ---"), None);
+        // 中英正好各占一半：不猜，交给后端翻译
+        assert_eq!(detect_display("Abcd发布模型"), None);
+    }
 
     #[test]
     fn maps_codes_and_names() {
