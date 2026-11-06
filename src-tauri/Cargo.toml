@@ -37,6 +37,13 @@ md-5 = "0.10"
 percent-encoding = "2"
 uuid = { version = "1", features = ["v4"] }
 
+# 依赖不生成调试信息，自己的 crate 只留行号表：target/debug 体积可砍掉一半以上
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = true
 codegen-units = 1
