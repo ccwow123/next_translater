@@ -97,6 +97,7 @@ pub fn run() {
             commands::selection::selection_apply,
             commands::selection::selection_hide,
             commands::selection::selection_copy,
+            commands::selection::popup_replace,
             commands::logs::logs_tail,
             commands::logs::logs_open_dir,
             commands::models::models_list,

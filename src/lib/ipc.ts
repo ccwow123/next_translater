@@ -52,6 +52,8 @@ export const ipc = {
   selectionHide: () => call<void>("selection_hide"),
   /** 复制浮层译文；同时告诉剪贴板监控这是自己的产物，避免再翻一遍 */
   selectionCopy: (text: string) => call<void>("selection_copy", { text }),
+  /** 把浮层当前的译文替换回源程序选区（无参：内容由后端记住） */
+  popupReplace: () => call<void>("popup_replace"),
 
   /* ── 翻译 ─────────────────────────────────────────── */
   translateStart: (req: TranslateStartReq) => call<number>("translate_start", { req }),

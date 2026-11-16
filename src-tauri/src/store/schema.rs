@@ -283,6 +283,8 @@ pub struct SelectionConfig {
     pub auto_delay_ms: u32,
     /// 取词后把用户原剪贴板文本写回
     pub restore_clipboard: bool,
+    /// 允许浮层「替换」把译文写回源程序的选区（总开关，关掉后按钮置灰）
+    pub replace_enabled: bool,
     /// 超过这个字符数直接忽略
     pub max_chars: u32,
 }
@@ -295,6 +297,7 @@ impl Default for SelectionConfig {
             auto_on_select: false,
             auto_delay_ms: default_selection_auto_delay(),
             restore_clipboard: true,
+            replace_enabled: true,
             max_chars: default_clipboard_max_chars(),
         }
     }
@@ -657,6 +660,8 @@ mod tests {
         assert!(!cfg.selection.enabled);
         assert!(!cfg.selection.auto_on_select);
         assert!(cfg.selection.restore_clipboard);
+        // 旧配置没有 replace_enabled：默认开启，不能因为升版就悄悄关掉「替换」
+        assert!(cfg.selection.replace_enabled);
         assert_eq!(cfg.selection.hotkey, "Alt+Q");
 
         cfg.selection.hotkey = "   ".into();

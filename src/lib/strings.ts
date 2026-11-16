@@ -280,6 +280,9 @@ export const BEHAVIOR = {
     "划词会临时模拟 Ctrl+C；开启后把原来的剪贴板文本写回（原本是图片等非文本时无法恢复）。",
   selectionMaxChars: "忽略超长内容",
   selectionMaxCharsHint: "超过这个字符数直接忽略，避免误选整篇文档触发计费调用。",
+  selectionReplace: "允许替换源文本",
+  selectionReplaceHint:
+    "浮层上多一个「替换」按钮：点一下就把译文粘贴回原程序，覆盖刚才选中的内容。只在不抢焦点的最后一步执行，且只有可编辑的地方才可用；改错了用目标程序的 Ctrl+Z 撤销。",
   selectionPrivacy:
     "划词取到的文字只在内存与浮层之间流转，不写日志、不落盘；取词期间剪贴板监控会临时让路。",
 } as const;
@@ -290,6 +293,16 @@ export const SELECTION = {
   close: "关闭（Esc）",
   copy: "复制译文",
   copied: "已复制",
+  replace: "替换原文",
+  replacing: "替换中…",
+  /** 悬停说明：替换要动源文档，先说清代价 */
+  replaceHint: "把译文粘贴回原程序，覆盖刚才选中的内容；改错了用目标程序的 Ctrl+Z 撤销",
+  /** 替换按钮置灰的原因，key 与后端 `replace_block` 对应 */
+  replaceBlockReason: (key: string) =>
+    key === "disabled"
+      ? "设置里已关闭「允许替换源文本」"
+      : "这里不可编辑（没有文本光标），替换会粘到别处",
+  replaced: "已替换（Ctrl+Z 可撤销）",
   empty: "没有取到选中文本",
   srcTitle: "原文",
   privacy: "内容仅在内存中处理",

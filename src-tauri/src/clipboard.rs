@@ -39,6 +39,10 @@ struct TextPayload {
 struct TranslatedPayload {
     src: String,
     dst: String,
+    /// 能否点「替换」把译文粘回复制时的那个窗口
+    replaceable: bool,
+    /// 不能替换时的原因 key："" / "disabled" / "not_editable"
+    replace_block: &'static str,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -243,6 +247,8 @@ pub fn spawn(app: AppHandle) {
                 continue;
             }
 
+            // 记下复制时的前台窗口与可编辑性：「替换」要粘回的就是它
+            crate::selection::remember_target();
             start_translate(&app, accepted);
         }
     });
@@ -283,9 +289,19 @@ fn start_translate(app: &AppHandle, text: String) {
                 }
                 logging::info(&format!("剪贴板翻译完成 {} 字", dst.chars().count()));
                 let popup = app.state::<AppState>().behavior().clipboard_popup;
+                let (replaceable, replace_block) = crate::selection::replace_state(&app);
+                crate::selection::set_shown_dst(&dst);
                 // 先发事件再显示：浮层在隐藏状态下就能收下内容，show 出来时已经是译文，
                 // 不会先闪一下 loading
-                let _ = app.emit("clipboard://translated", TranslatedPayload { src: text, dst });
+                let _ = app.emit(
+                    "clipboard://translated",
+                    TranslatedPayload {
+                        src: text,
+                        dst,
+                        replaceable,
+                        replace_block,
+                    },
+                );
                 if popup {
                     crate::selection::panel::show_at_cursor(&app);
                 }

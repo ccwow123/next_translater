@@ -2,7 +2,7 @@ import { AlertTriangle, CheckCircle2, ClipboardCheck, ClipboardX, Loader2 } from
 import { useEffect } from "react";
 import { onEvent } from "@/lib/events";
 import { ipc } from "@/lib/ipc";
-import { BACKEND, CLIP } from "@/lib/strings";
+import { BACKEND, CLIP, SELECTION } from "@/lib/strings";
 import type { BackendId, ClipboardPausedPayload } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useClipboard } from "@/store/clipboard";
@@ -38,6 +38,12 @@ export function StatusBar() {
       setStatus(p.paused ? CLIP.pausedStatus : CLIP.resumedStatus, p.paused ? "idle" : "ok");
     });
   }, [setPaused, setStatus]);
+
+  // 浮层「替换」成功后主窗口留痕：浮层与主窗口是两个 webview，
+  // 浮层当场就收起了，结果只能靠后端事件带过来
+  useEffect(() => {
+    return onEvent<null>("popup://replaced", () => setStatus(SELECTION.replaced, "ok"));
+  }, [setStatus]);
 
   const toggleWatch = () => {
     const next = !paused;

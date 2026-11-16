@@ -271,6 +271,14 @@ export function Behavior() {
         </div>
         <p className="text-tiny text-fg-subtle">{BEHAVIOR.selectionMaxCharsHint}</p>
 
+        <Switch
+          checked={sel.replace_enabled}
+          disabled={!sel.enabled}
+          onChange={(v) => setSelectionBehavior({ replace_enabled: v })}
+          label={BEHAVIOR.selectionReplace}
+          hint={BEHAVIOR.selectionReplaceHint}
+        />
+
         <div className="flex items-start gap-2 rounded-panel border border-line bg-bg-surface p-2.5">
           <p className="text-tiny leading-relaxed text-fg-subtle">{BEHAVIOR.selectionPrivacy}</p>
         </div>

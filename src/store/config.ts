@@ -45,6 +45,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     auto_on_select: false,
     auto_delay_ms: 150,
     restore_clipboard: true,
+    replace_enabled: true,
     max_chars: 8000,
   },
   providers: {
@@ -207,7 +208,8 @@ export const useConfig = create<ConfigState>((set, get) => ({
     if (
       p.enabled === undefined &&
       p.auto_on_select === undefined &&
-      p.hotkey === undefined
+      p.hotkey === undefined &&
+      p.replace_enabled === undefined
     ) {
       return;
     }

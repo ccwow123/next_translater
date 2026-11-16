@@ -1,4 +1,4 @@
-//! 划词翻译的三个薄命令：设置即时生效、隐藏浮层、复制译文。
+//! 划词翻译的薄命令：设置即时生效、隐藏浮层、复制译文、替换源文本。
 
 use crate::clipboard;
 use crate::state::AppState;
@@ -36,4 +36,16 @@ pub fn selection_copy(text: String) -> Result<(), String> {
     }
     logging::info(&format!("划词译文已复制 {} 字", text.chars().count()));
     Ok(())
+}
+
+/// 用户点浮层的「替换」：把译文粘回源程序的选区。
+///
+/// 无参：替换内容由后端记住（浮层当前展示的那一段），前端传文本容易与后端不一致。
+/// 内部有约 260ms 的同步等待（等目标窗口拿到前台、等粘贴落地），
+/// 因此丢到阻塞线程池，不占界面线程。
+#[tauri::command]
+pub async fn popup_replace(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || selection::replace_shown(&app))
+        .await
+        .map_err(|e| format!("替换任务异常: {e}"))?
 }

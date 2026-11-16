@@ -21,6 +21,8 @@ pub struct Behavior {
     pub selection_enabled: bool,
     pub selection_auto_on_select: bool,
     pub selection_auto_delay_ms: u32,
+    /// 允许浮层「替换」把译文写回源程序
+    pub selection_replace: bool,
 }
 
 impl Behavior {
@@ -37,6 +39,7 @@ impl Behavior {
             selection_enabled: cfg.selection.enabled,
             selection_auto_on_select: cfg.selection.auto_on_select,
             selection_auto_delay_ms: cfg.selection.auto_delay_ms,
+            selection_replace: cfg.selection.replace_enabled,
         }
     }
 }

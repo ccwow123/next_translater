@@ -121,6 +121,10 @@ fn start_outside_click_watcher(app: AppHandle) {
                 continue;
             };
             let visible = win.is_visible().unwrap_or(false);
+            // 浮层可见期间持续跟踪「源窗口」：替换前要确认用户没切走
+            if visible {
+                crate::selection::note_external_foreground();
+            }
             let down = win::any_mouse_button_down();
             if visible && !was_visible {
                 // 刚显示：本轮不判定，末尾统一把当前按键状态记成基线，

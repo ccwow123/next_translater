@@ -106,6 +106,8 @@ export interface SelectionConfig {
   auto_delay_ms: number;
   /** 取词后把用户原剪贴板文本写回 */
   restore_clipboard: boolean;
+  /** 允许浮层「替换」把译文写回源程序的选区（总开关） */
+  replace_enabled: boolean;
   /** 超过这个字符数直接忽略，200 ~ 50000 */
   max_chars: number;
 }
@@ -128,6 +130,10 @@ export interface ClipboardTextPayload {
 export interface ClipboardTranslatedPayload {
   src: string;
   dst: string;
+  /** 能否点「替换」把译文粘回复制时的那个窗口 */
+  replaceable: boolean;
+  /** 不能替换时的原因："" / "disabled" / "not_editable" */
+  replace_block: string;
 }
 
 /** `clipboard://paused`：托盘切换了「临时暂停」，状态栏据此同步 */
@@ -157,6 +163,10 @@ export interface SelectionLoadingPayload {
 export interface SelectionResultPayload {
   src: string;
   dst: string;
+  /** 能否点「替换」改写源文本 */
+  replaceable: boolean;
+  /** 不能替换时的原因："" / "disabled" / "not_editable" */
+  replace_block: string;
 }
 
 /** `selection://error`：取词或翻译失败 */
