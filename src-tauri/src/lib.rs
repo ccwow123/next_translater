@@ -68,8 +68,15 @@ pub fn run() {
                 paths::app_dir().to_string_lossy()
             ));
 
-            // 窗口几何 / 置顶要在首帧之前还原，否则会先闪一下中置再跳走
+            // 主窗口在 tauri.conf 里是 `visible: false` 创建的：先还原几何/置顶再显示。
+            // 顺序不能反——窗口一旦显示，用户就会看到它在默认中置尺寸上停一瞬再跳到存档值。
             window_ctl::restore(app.handle());
+            if let Some(win) = app.get_webview_window("main") {
+                if let Err(e) = win.show() {
+                    logging::warn(&format!("显示主窗口失败: {e}"));
+                }
+                let _ = win.set_focus();
+            }
             window_ctl::spawn(app.handle().clone());
             // 关闭只最小化，真正退出走托盘菜单
             track_close(app.handle());
