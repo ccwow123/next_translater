@@ -10,7 +10,9 @@ where pwsh >nul 2>nul
 if %errorlevel%==0 (
     pwsh -NoProfile -ExecutionPolicy Bypass -File "%SELF%build.ps1" %*
 ) else (
-    echo [build] ERROR: PowerShell 7 (pwsh) not found on PATH.
+    rem NOTE: within an if-block, never put parens in echo text. A stray
+    rem closing paren ends the block early and cmd fails with a parse error.
+    echo [build] ERROR: PowerShell 7 pwsh not found on PATH.
     echo Install it with: winget install Microsoft.PowerShell
     pause
     exit /b 1
