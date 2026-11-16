@@ -1,5 +1,6 @@
 use crate::store::schema::{
-    AppConfig, AUTO_HIDE_DELAY_MAX, AUTO_HIDE_DELAY_MIN, AUTO_HIDE_STRIP_MAX, AUTO_HIDE_STRIP_MIN,
+    AppConfig, SelectionConfig, AUTO_HIDE_DELAY_MAX, AUTO_HIDE_DELAY_MIN, AUTO_HIDE_STRIP_MAX,
+    AUTO_HIDE_STRIP_MIN,
 };
 use crate::store::config as config_store;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,7 +16,11 @@ pub struct Behavior {
     pub auto_hide_strip_px: u32,
     pub clipboard_watch: bool,
     pub clipboard_auto_translate: bool,
+    pub clipboard_popup: bool,
     pub clipboard_max_chars: u32,
+    pub selection_enabled: bool,
+    pub selection_auto_on_select: bool,
+    pub selection_auto_delay_ms: u32,
 }
 
 impl Behavior {
@@ -27,7 +32,11 @@ impl Behavior {
             auto_hide_strip_px: cfg.window.auto_hide_strip_px,
             clipboard_watch: cfg.clipboard.watch,
             clipboard_auto_translate: cfg.clipboard.auto_translate,
+            clipboard_popup: cfg.clipboard.popup,
             clipboard_max_chars: cfg.clipboard.max_chars,
+            selection_enabled: cfg.selection.enabled,
+            selection_auto_on_select: cfg.selection.auto_on_select,
+            selection_auto_delay_ms: cfg.selection.auto_delay_ms,
         }
     }
 }
@@ -101,6 +110,20 @@ impl AppState {
             g.window.auto_hide = auto_hide;
             g.window.auto_hide_delay_ms = auto_hide_delay_ms;
             g.window.auto_hide_strip_px = auto_hide_strip_px;
+        }
+    }
+
+    /// 划词设置即时生效：写行为位 + 回写 `config.selection`，落盘仍由前端防抖 patch 负责。
+    /// 热键/钩子是否真正重注册由 `selection::reload` 读取配置后决定。
+    pub fn apply_selection_behavior(&self, selection: SelectionConfig) {
+        let behavior = if let Ok(mut g) = self.config.write() {
+            g.selection = selection;
+            Behavior::from_config(&g)
+        } else {
+            return;
+        };
+        if let Ok(mut g) = self.behavior.write() {
+            *g = behavior;
         }
     }
 

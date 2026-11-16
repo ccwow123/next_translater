@@ -3,8 +3,11 @@
 //! 隐私硬规则（`.claude-docs/SECURITY.md`）：内容只在内存里流转，
 //! **绝不**落盘、**绝不**进日志；日志只允许出现字数与事件类型。
 //!
-//! 只读不写：用户已明确不需要「译文写回剪贴板」，所以这里没有
-//! `SetClipboardData` / `GlobalAlloc`，也就不存在「自己写回又被自己监听到」的死循环。
+//! 读写边界（2026-11 划词功能引入后）：
+//! - 监控路径仍然只读，不会把译文写回剪贴板；
+//! - 只有两处会写：划词取词后「恢复用户原剪贴板」、以及用户点浮层「复制译文」。
+//! - 写回会造成序号变化，因此写作期间由 `selection::is_suppressed()` 让轮询循环只同步
+//!   序号、不读正文；`set_last_output` 再兜一层，防止复制译文被自己重翻。
 
 use crate::jobs;
 use crate::logging;
@@ -120,6 +123,16 @@ pub fn spawn(app: AppHandle) {
 
             let state = app.state::<AppState>();
             let b = state.behavior();
+
+            // 划词取词期间：模拟 Ctrl+C 与恢复剪贴板都会改序号。这里只同步序号、
+            // 不读正文，否则会把「自己取到的选中文本」当成新复制内容再翻一遍。
+            if crate::selection::is_suppressed() {
+                last_seq = sequence();
+                retries = 0;
+                pending = None;
+                continue;
+            }
+
             if !b.clipboard_watch || state.clipboard_paused() {
                 // 关着的时候也要跟住序号：否则打开开关的一瞬间会把「关着期间
                 // 复制的旧内容」当成新内容翻译一次（用户明确要求不回头翻）
@@ -171,6 +184,12 @@ pub fn spawn(app: AppHandle) {
             };
 
             let chars = accepted.chars().count();
+            // 刚划词取到的同一段文字（用户拖选后又自己按了 Ctrl+C）：划词那边已经翻过
+            if crate::selection::grab_was_recent(&accepted) {
+                logging::info(&format!("剪贴板内容与刚划词的内容相同（{chars} 字），已忽略"));
+                last_text = Some(accepted.clone());
+                continue;
+            }
             // 自己刚翻出来的文字被复制走：不进界面、不重翻
             if last_output()
                 .lock()
@@ -263,10 +282,13 @@ fn start_translate(app: &AppHandle, text: String) {
                     *g = Some(dst.clone());
                 }
                 logging::info(&format!("剪贴板翻译完成 {} 字", dst.chars().count()));
-                let _ = app.emit(
-                    "clipboard://translated",
-                    TranslatedPayload { src: text, dst },
-                );
+                let popup = app.state::<AppState>().behavior().clipboard_popup;
+                // 先发事件再显示：浮层在隐藏状态下就能收下内容，show 出来时已经是译文，
+                // 不会先闪一下 loading
+                let _ = app.emit("clipboard://translated", TranslatedPayload { src: text, dst });
+                if popup {
+                    crate::selection::panel::show_at_cursor(&app);
+                }
             }
             Err(e) if e == "已取消" => {}
             Err(e) => {
@@ -290,6 +312,7 @@ mod win {
     const CF_UNICODETEXT: u32 = 13;
     /// 读取上限（UTF-16 码元），防止异常句柄把循环拖死
     const MAX_UNITS: usize = 8_000_000;
+    const GMEM_MOVEABLE: u32 = 0x0002;
 
     #[link(name = "user32")]
     extern "system" {
@@ -297,6 +320,8 @@ mod win {
         fn OpenClipboard(hwnd: *mut c_void) -> i32;
         fn CloseClipboard() -> i32;
         fn GetClipboardData(format: u32) -> *mut c_void;
+        fn EmptyClipboard() -> i32;
+        fn SetClipboardData(format: u32, mem: *mut c_void) -> *mut c_void;
     }
 
     #[link(name = "kernel32")]
@@ -304,6 +329,8 @@ mod win {
         fn GlobalLock(handle: *mut c_void) -> *mut c_void;
         fn GlobalUnlock(handle: *mut c_void) -> i32;
         fn GlobalSize(handle: *mut c_void) -> usize;
+        fn GlobalAlloc(flags: u32, bytes: usize) -> *mut c_void;
+        fn GlobalFree(mem: *mut c_void) -> *mut c_void;
     }
 
     pub fn sequence() -> u32 {
@@ -321,6 +348,43 @@ mod win {
             CloseClipboard();
             out
         }
+    }
+
+    /// 写入文本。成功返回 true；`SetClipboardData` 成功后内存归系统所有，不能再 GlobalFree。
+    pub fn write_text(text: &str) -> bool {
+        // SAFETY: OpenClipboard / CloseClipboard 严格配对；句柄所有权按 Win32 约定转移
+        unsafe {
+            if OpenClipboard(std::ptr::null_mut()) == 0 {
+                return false;
+            }
+            let ok = write_locked(text);
+            CloseClipboard();
+            ok
+        }
+    }
+
+    unsafe fn write_locked(text: &str) -> bool {
+        if EmptyClipboard() == 0 {
+            return false;
+        }
+        let units: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let bytes = units.len() * 2;
+        let mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if mem.is_null() {
+            return false;
+        }
+        let ptr = GlobalLock(mem) as *mut u16;
+        if ptr.is_null() {
+            GlobalFree(mem);
+            return false;
+        }
+        std::ptr::copy_nonoverlapping(units.as_ptr(), ptr, units.len());
+        GlobalUnlock(mem);
+        if SetClipboardData(CF_UNICODETEXT, mem).is_null() {
+            GlobalFree(mem);
+            return false;
+        }
+        true
     }
 
     unsafe fn read_locked() -> Option<String> {
@@ -355,23 +419,41 @@ mod win {
 }
 
 #[cfg(windows)]
-fn sequence() -> u32 {
+pub(crate) fn sequence() -> u32 {
     win::sequence()
 }
 
 #[cfg(windows)]
-fn read_text() -> Option<String> {
+pub(crate) fn read_text() -> Option<String> {
     win::read_text()
 }
 
+/// 仅供划词取词恢复原剪贴板、以及浮层「复制译文」使用；监控路径不调用。
+#[cfg(windows)]
+pub(crate) fn write_text(text: &str) -> bool {
+    win::write_text(text)
+}
+
+/// 告诉监控「这段文字是自己产出的」，下一次读到它时不进界面、不重翻。
+pub fn set_last_output(text: &str) {
+    if let Ok(mut g) = last_output().lock() {
+        *g = Some(text.to_string());
+    }
+}
+
 #[cfg(not(windows))]
-fn sequence() -> u32 {
+pub(crate) fn sequence() -> u32 {
     0
 }
 
 #[cfg(not(windows))]
-fn read_text() -> Option<String> {
+pub(crate) fn read_text() -> Option<String> {
     None
+}
+
+#[cfg(not(windows))]
+pub(crate) fn write_text(_text: &str) -> bool {
+    false
 }
 
 #[cfg(test)]

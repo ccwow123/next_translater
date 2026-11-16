@@ -240,6 +240,8 @@ pub struct ClipboardConfig {
     pub watch: bool,
     /// 读到新内容直接用当前后端翻译
     pub auto_translate: bool,
+    /// 翻译成功后用划词浮层弹一次（浮层不抢焦点，点外部收起）
+    pub popup: bool,
     /// 超过这个字符数直接忽略
     pub max_chars: u32,
 }
@@ -249,8 +251,72 @@ impl Default for ClipboardConfig {
         Self {
             watch: false,
             auto_translate: false,
+            popup: true,
             max_chars: default_clipboard_max_chars(),
         }
+    }
+}
+
+fn default_selection_hotkey() -> String {
+    "Alt+Q".into()
+}
+fn default_selection_auto_delay() -> u32 {
+    150
+}
+/// 划词松手后等待多久再取词：太短会抢在目标程序更新选区之前，太长会显得迟钝
+pub const SELECTION_AUTO_DELAY_MIN: u32 = 50;
+pub const SELECTION_AUTO_DELAY_MAX: u32 = 2000;
+pub const SELECTION_MAX_CHARS_MIN: u32 = 200;
+pub const SELECTION_MAX_CHARS_MAX: u32 = 50000;
+
+/// 桌面划词翻译设置。`enabled == false` 时完全不注册热键与鼠标钩子。
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct SelectionConfig {
+    /// 总开关
+    pub enabled: bool,
+    /// 全局快捷键，如 "Alt+Q"；解析失败时注册会失败并保留原值
+    pub hotkey: String,
+    /// 选中后自动触发（否则只走热键）
+    pub auto_on_select: bool,
+    /// 松手后等待多久再取词（毫秒）
+    pub auto_delay_ms: u32,
+    /// 取词后把用户原剪贴板文本写回
+    pub restore_clipboard: bool,
+    /// 超过这个字符数直接忽略
+    pub max_chars: u32,
+}
+
+impl Default for SelectionConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            hotkey: default_selection_hotkey(),
+            auto_on_select: false,
+            auto_delay_ms: default_selection_auto_delay(),
+            restore_clipboard: true,
+            max_chars: default_clipboard_max_chars(),
+        }
+    }
+}
+
+impl SelectionConfig {
+    fn normalize(&mut self) {
+        let hotkey = self.hotkey.trim();
+        if hotkey.is_empty() {
+            self.hotkey = default_selection_hotkey();
+        } else {
+            self.hotkey = hotkey.to_string();
+        }
+        self.auto_delay_ms = self
+            .auto_delay_ms
+            .clamp(SELECTION_AUTO_DELAY_MIN, SELECTION_AUTO_DELAY_MAX);
+        if self.max_chars == 0 {
+            self.max_chars = default_clipboard_max_chars();
+        }
+        self.max_chars = self
+            .max_chars
+            .clamp(SELECTION_MAX_CHARS_MIN, SELECTION_MAX_CHARS_MAX);
     }
 }
 
@@ -272,6 +338,7 @@ pub struct AppConfig {
     pub system: String,
     pub window: WindowState,
     pub clipboard: ClipboardConfig,
+    pub selection: SelectionConfig,
     pub providers: Providers,
     pub custom_platforms: Vec<CustomPlatform>,
     /// 键：custom:<平台名>（旧版本还有 siliconflow / lmstudio，迁移时改写）
@@ -296,6 +363,7 @@ impl Default for AppConfig {
             system: String::new(),
             window: WindowState::default(),
             clipboard: ClipboardConfig::default(),
+            selection: SelectionConfig::default(),
             providers: Providers::default(),
             custom_platforms: Vec::new(),
             models: BTreeMap::new(),
@@ -393,6 +461,11 @@ impl AppConfig {
             .clamp(CLIPBOARD_MAX_CHARS_MIN, CLIPBOARD_MAX_CHARS_MAX);
     }
 
+    /// 划词设置钳制。同样不因 `enabled == false` 清空其他偏好——门控在运行时。
+    fn normalize_selection(&mut self) {
+        self.selection.normalize();
+    }
+
     /// 读取后做一次轻量归一，避免前端拿到半成品结构
     pub fn normalize(&mut self) {
         let loaded_version = self.version;
@@ -410,6 +483,7 @@ impl AppConfig {
         self.font_scale = self.font_scale.clamp(FONT_SCALE_MIN, FONT_SCALE_MAX);
         self.normalize_window();
         self.normalize_clipboard();
+        self.normalize_selection();
         if self.max_tokens == 0 {
             self.max_tokens = default_max_tokens();
         }
@@ -573,5 +647,30 @@ mod tests {
         assert_eq!(cfg.window.h, 0);
         assert_eq!(cfg.window.x, None);
         assert_eq!(cfg.window.y, None);
+    }
+
+    #[test]
+    fn fills_and_clamps_selection_fields() {
+        // 旧配置没有 selection 段：serde(default) 补齐为关闭 + 默认热键
+        let raw = r#"{"version":4,"backend":"baidu"}"#;
+        let mut cfg: AppConfig = serde_json::from_str(raw).expect("旧配置应能反序列化");
+        assert!(!cfg.selection.enabled);
+        assert!(!cfg.selection.auto_on_select);
+        assert!(cfg.selection.restore_clipboard);
+        assert_eq!(cfg.selection.hotkey, "Alt+Q");
+
+        cfg.selection.hotkey = "   ".into();
+        cfg.selection.auto_delay_ms = 1;
+        cfg.selection.max_chars = 1;
+        cfg.normalize();
+        assert_eq!(cfg.selection.hotkey, "Alt+Q");
+        assert_eq!(cfg.selection.auto_delay_ms, SELECTION_AUTO_DELAY_MIN);
+        assert_eq!(cfg.selection.max_chars, SELECTION_MAX_CHARS_MIN);
+
+        cfg.selection.auto_delay_ms = u32::MAX;
+        cfg.selection.max_chars = u32::MAX;
+        cfg.normalize();
+        assert_eq!(cfg.selection.auto_delay_ms, SELECTION_AUTO_DELAY_MAX);
+        assert_eq!(cfg.selection.max_chars, SELECTION_MAX_CHARS_MAX);
     }
 }

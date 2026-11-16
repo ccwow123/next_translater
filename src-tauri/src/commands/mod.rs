@@ -5,5 +5,6 @@ pub mod editor;
 pub mod files;
 pub mod logs;
 pub mod models;
+pub mod selection;
 pub mod translate;
 pub mod window;

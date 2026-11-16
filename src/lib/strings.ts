@@ -253,11 +253,46 @@ export const BEHAVIOR = {
   autoTranslate: "自动翻译",
   autoTranslateHint:
     "读到新内容就用当前后端与语言方向翻译，译文出现在「翻译」页。监控关闭时不可用。",
+  popup: "复制后弹出浮层",
+  popupHint:
+    "翻译完成后在鼠标旁弹出与划词相同的浮层，点浮层外收起。它不会抢走焦点，可边看边继续输入。仅在自动翻译开启时有效。",
   maxChars: "忽略超长内容",
   maxCharsUnit: "字符",
   maxCharsHint: "超过这个字符数直接忽略，避免误复制大段文本触发计费调用。",
   privacy:
     "剪贴板里可能是密码、密钥或别人的私聊。建议只在需要时打开监控；复制敏感内容前先用状态栏的监控图标临时暂停。",
+
+  /* 划词翻译组 */
+  selectionTitle: "划词翻译",
+  selectionEnabled: "启用划词翻译",
+  selectionEnabledHint:
+    "在任意程序中选中文字后触发翻译，并在光标旁弹出小窗；关闭时不注册任何热键与鼠标钩子。",
+  selectionHotkey: "全局快捷键",
+  selectionHotkeyHint: "格式如 Alt+Q、Ctrl+Shift+T；修改后立即生效，被占用时会记日志并保留原值。",
+  selectionAuto: "选中后自动翻译",
+  selectionAutoHint:
+    "鼠标划词松手后自动触发；在文件管理器里拖选文件也可能误触，建议按需开启。",
+  selectionAutoDelay: "松手延迟",
+  selectionAutoDelayUnit: "ms",
+  selectionAutoDelayHint: "松手后等待多久再取词，太短容易抢在程序更新选区之前。",
+  selectionRestore: "取词后恢复剪贴板",
+  selectionRestoreHint:
+    "划词会临时模拟 Ctrl+C；开启后把原来的剪贴板文本写回（原本是图片等非文本时无法恢复）。",
+  selectionMaxChars: "忽略超长内容",
+  selectionMaxCharsHint: "超过这个字符数直接忽略，避免误选整篇文档触发计费调用。",
+  selectionPrivacy:
+    "划词取到的文字只在内存与浮层之间流转，不写日志、不落盘；取词期间剪贴板监控会临时让路。",
+} as const;
+
+/** 划词浮层窗口（独立 webview）里的文案 */
+export const SELECTION = {
+  loading: "翻译中…",
+  close: "关闭（Esc）",
+  copy: "复制译文",
+  copied: "已复制",
+  empty: "没有取到选中文本",
+  srcTitle: "原文",
+  privacy: "内容仅在内存中处理",
 } as const;
 
 export const CLIP = {

@@ -89,6 +89,23 @@ export interface WindowState {
 export interface ClipboardConfig {
   watch: boolean;
   auto_translate: boolean;
+  /** 翻译成功后用划词浮层弹一次（浮层不抢焦点，点外部收起） */
+  popup: boolean;
+  /** 超过这个字符数直接忽略，200 ~ 50000 */
+  max_chars: number;
+}
+
+/** 桌面划词翻译设置；`enabled` 为假时完全不注册热键与鼠标钩子 */
+export interface SelectionConfig {
+  enabled: boolean;
+  /** 全局快捷键，如 "Alt+Q" */
+  hotkey: string;
+  /** 选中后自动触发（否则只走热键） */
+  auto_on_select: boolean;
+  /** 松手后等待多久再取词（毫秒），50 ~ 2000 */
+  auto_delay_ms: number;
+  /** 取词后把用户原剪贴板文本写回 */
+  restore_clipboard: boolean;
   /** 超过这个字符数直接忽略，200 ~ 50000 */
   max_chars: number;
 }
@@ -113,6 +130,11 @@ export interface ClipboardTranslatedPayload {
   dst: string;
 }
 
+/** `clipboard://paused`：托盘切换了「临时暂停」，状态栏据此同步 */
+export interface ClipboardPausedPayload {
+  paused: boolean;
+}
+
 /** `clipboard://error`：自动翻译失败 */
 export interface ClipboardErrorPayload {
   message: string;
@@ -124,6 +146,28 @@ export interface ClipboardSkippedPayload {
   chars: number;
   /** 同语言跳过时是判定出的语言显示名，其余为空串 */
   detail: string;
+}
+
+/** `selection://loading`：取词成功，开始翻译 */
+export interface SelectionLoadingPayload {
+  src: string;
+}
+
+/** `selection://result`：浮层翻译完成 */
+export interface SelectionResultPayload {
+  src: string;
+  dst: string;
+}
+
+/** `selection://error`：取词或翻译失败 */
+export interface SelectionErrorPayload {
+  message: string;
+}
+
+/** `selection://skipped`：这次没翻，并说明为什么 */
+export interface SelectionSkippedPayload {
+  reason: "too_long" | "too_short" | "same_language";
+  chars: number;
 }
 
 /** 磁盘契约，version = 4 */
@@ -143,6 +187,7 @@ export interface AppConfig {
   system: string;
   window: WindowState;
   clipboard: ClipboardConfig;
+  selection: SelectionConfig;
   providers: Providers;
   custom_platforms: CustomPlatform[];
   /** 键为 "custom:<平台名>" */

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { ipc } from "@/lib/ipc";
-import type { Accent, AppConfig, Theme, WindowState } from "@/lib/types";
+import type { Accent, AppConfig, SelectionConfig, Theme, WindowState } from "@/lib/types";
 
 const ACCENTS: Accent[] = ["blue", "violet", "teal", "amber", "rose"];
 
@@ -38,7 +38,15 @@ export const DEFAULT_CONFIG: AppConfig = {
     auto_hide_delay_ms: 700,
     auto_hide_strip_px: 8,
   },
-  clipboard: { watch: false, auto_translate: false, max_chars: 8000 },
+  clipboard: { watch: false, auto_translate: false, popup: true, max_chars: 8000 },
+  selection: {
+    enabled: false,
+    hotkey: "Alt+Q",
+    auto_on_select: false,
+    auto_delay_ms: 150,
+    restore_clipboard: true,
+    max_chars: 8000,
+  },
   providers: {
     baidu: { appid: "", secret: "", mode: "llm" },
     siliconflow: {
@@ -107,6 +115,11 @@ interface ConfigState {
    * 还会立刻下发 `window_apply`；侧边栏图钉与设置页共用这一条路径。
    */
   setWindowBehavior: (p: Partial<WindowState>) => void;
+  /**
+   * 改划词设置。开关与热键是「点下去必须立刻生效」的字段，所以立刻下发
+   * `selection_apply` 让 Rust 重注册热键/钩子；延迟滑块交给 400ms 防抖落盘。
+   */
+  setSelectionBehavior: (p: Partial<SelectionConfig>) => void;
   save: () => Promise<void>;
   setLegacy: (v: import("@/lib/types").LegacyPreview | null) => void;
 }
@@ -182,6 +195,25 @@ export const useConfig = create<ConfigState>((set, get) => ({
         auto_hide_strip_px: window.auto_hide_strip_px,
       })
       .catch((e) => console.error("[window] 即时生效失败", e));
+  },
+
+  setSelectionBehavior: (p) => {
+    const cur = get().config;
+    const selection = { ...cur.selection, ...p };
+    set({ config: { ...cur, selection }, dirty: true });
+    scheduleSave(get);
+
+    // 只给「开关 / 热键」做即时生效；拖延迟滑块交给防抖后的 config_save
+    if (
+      p.enabled === undefined &&
+      p.auto_on_select === undefined &&
+      p.hotkey === undefined
+    ) {
+      return;
+    }
+    void ipc
+      .selectionApply(selection)
+      .catch((e) => console.error("[selection] 即时生效失败", e));
   },
 
   save: async () => {

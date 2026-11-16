@@ -115,6 +115,11 @@ pub fn write(level: &str, message: &str) {
     if let Some(app) = APP.get() {
         let _ = app.emit("log://line", &line);
     }
+
+    // 仅开发模式回显到终端：`pnpm tauri dev` 的 cmd 窗口能直接看到。
+    // 正式版不输出，避免污染 GUI 进程的 stdout。
+    #[cfg(debug_assertions)]
+    println!("[{}] {:<5} {}", line.ts, line.level, line.message);
 }
 
 pub fn info(m: &str) {

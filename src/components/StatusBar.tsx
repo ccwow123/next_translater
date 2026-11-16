@@ -1,8 +1,9 @@
 import { AlertTriangle, CheckCircle2, ClipboardCheck, ClipboardX, Loader2 } from "lucide-react";
 import { useEffect } from "react";
+import { onEvent } from "@/lib/events";
 import { ipc } from "@/lib/ipc";
 import { BACKEND, CLIP } from "@/lib/strings";
-import type { BackendId } from "@/lib/types";
+import type { BackendId, ClipboardPausedPayload } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useClipboard } from "@/store/clipboard";
 import { useConfig } from "@/store/config";
@@ -29,6 +30,14 @@ export function StatusBar() {
     setPaused(false);
     void ipc.clipboardSetPaused(false).catch(() => undefined);
   }, [watch, paused, setPaused]);
+
+  // 托盘菜单也能切暂停，它不经过前端命令，靠事件把状态栏拉回来
+  useEffect(() => {
+    return onEvent<ClipboardPausedPayload>("clipboard://paused", (p) => {
+      setPaused(p.paused);
+      setStatus(p.paused ? CLIP.pausedStatus : CLIP.resumedStatus, p.paused ? "idle" : "ok");
+    });
+  }, [setPaused, setStatus]);
 
   const toggleWatch = () => {
     const next = !paused;

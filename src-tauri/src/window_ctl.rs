@@ -297,6 +297,12 @@ fn step(app: &AppHandle) {
         st.away_since = None;
         return;
     }
+    // 窗口被「关闭到托盘」隐藏后不参与贴边收起：看不见的窗口被收成 8px 条带，
+    // 之后从托盘叫回来尺寸就是错的
+    if !win.is_visible().unwrap_or(true) {
+        st.away_since = None;
+        return;
+    }
     if win.is_minimized().unwrap_or(false)
         || win.is_maximized().unwrap_or(false)
         || win.is_fullscreen().unwrap_or(false)

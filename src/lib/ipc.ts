@@ -13,6 +13,7 @@ import type {
   ScanOptions,
   Segment,
   SegmentMode,
+  SelectionConfig,
   TestResult,
   TranslateStartReq,
   WindowBehaviorReq,
@@ -44,6 +45,13 @@ export const ipc = {
   windowApply: (req: WindowBehaviorReq) => call<void>("window_apply", { req }),
   /** 状态栏的会话级暂停，不落盘 */
   clipboardSetPaused: (paused: boolean) => call<void>("clipboard_set_paused", { paused }),
+
+  /* ── 划词翻译 ─────────────────────────────────────── */
+  /** 划词设置即时生效（重注册热键 / 钩子），落盘仍走 config_save */
+  selectionApply: (config: SelectionConfig) => call<void>("selection_apply", { config }),
+  selectionHide: () => call<void>("selection_hide"),
+  /** 复制浮层译文；同时告诉剪贴板监控这是自己的产物，避免再翻一遍 */
+  selectionCopy: (text: string) => call<void>("selection_copy", { text }),
 
   /* ── 翻译 ─────────────────────────────────────────── */
   translateStart: (req: TranslateStartReq) => call<number>("translate_start", { req }),
