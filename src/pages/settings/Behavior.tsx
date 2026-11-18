@@ -1,9 +1,12 @@
 import { AlertTriangle } from "lucide-react";
 import { useEffect, useState } from "react";
+import { HotkeyInput } from "@/components/ui/HotkeyInput";
 import { Input } from "@/components/ui/Input";
 import { Slider } from "@/components/ui/Slider";
 import { Switch } from "@/components/ui/Switch";
+import { toast } from "@/components/ui/Toast";
 import { BEHAVIOR } from "@/lib/strings";
+import { onEvent } from "@/lib/events";
 import { useConfig } from "@/store/config";
 
 /** 与 `src-tauri/src/store/schema.rs` 的钳制区间保持一致 */
@@ -31,8 +34,16 @@ export function Behavior() {
   const [selCharsDraft, setSelCharsDraft] = useState(String(sel.max_chars));
   useEffect(() => setSelCharsDraft(String(sel.max_chars)), [sel.max_chars]);
 
-  const [hotkeyDraft, setHotkeyDraft] = useState(sel.hotkey);
-  useEffect(() => setHotkeyDraft(sel.hotkey), [sel.hotkey]);
+  // 热键注册失败时后端会发事件；同一快捷键连续失败后端只发一次，这里直接弹提示
+  useEffect(
+    () =>
+      onEvent<{ ok: boolean; spec: string }>("selection://hotkey", (p) => {
+        if (!p.ok) {
+          toast.error(`快捷键 ${p.spec} 注册失败，可能被其它程序占用`);
+        }
+      }),
+    [],
+  );
 
   const commitChars = () => {
     const n = Number(charsDraft);
@@ -53,14 +64,6 @@ export function Behavior() {
     setSelCharsDraft(String(next));
     if (next !== sel.max_chars) {
       setSelectionBehavior({ max_chars: next });
-    }
-  };
-
-  const commitHotkey = () => {
-    const next = hotkeyDraft.trim() || "Alt+Q";
-    setHotkeyDraft(next);
-    if (next !== sel.hotkey) {
-      setSelectionBehavior({ hotkey: next });
     }
   };
 
@@ -191,24 +194,15 @@ export function Behavior() {
         />
 
         <div className="flex items-end gap-2">
-          <div className="w-44">
-            <Input
+          <div className="w-56">
+            <HotkeyInput
               label={BEHAVIOR.selectionHotkey}
-              value={hotkeyDraft}
-              placeholder="Alt+Q"
+              value={sel.hotkey}
               disabled={!sel.enabled}
-              onChange={(e) => setHotkeyDraft(e.target.value)}
-              onBlur={commitHotkey}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  commitHotkey();
-                  e.currentTarget.blur();
-                }
-              }}
+              onChange={(hotkey) => setSelectionBehavior({ hotkey })}
             />
           </div>
         </div>
-        <p className="text-tiny text-fg-subtle">{BEHAVIOR.selectionHotkeyHint}</p>
 
         <Switch
           checked={sel.auto_on_select}

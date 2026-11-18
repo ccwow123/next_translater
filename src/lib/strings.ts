@@ -268,7 +268,10 @@ export const BEHAVIOR = {
   selectionEnabledHint:
     "在任意程序中选中文字后触发翻译，并在光标旁弹出小窗；关闭时不注册任何热键与鼠标钩子。",
   selectionHotkey: "全局快捷键",
-  selectionHotkeyHint: "格式如 Alt+Q、Ctrl+Shift+T；修改后立即生效，被占用时会记日志并保留原值。",
+  selectionHotkeyHint:
+    "点击后按下想要的组合键即可录入；修改立即生效，被其它程序占用时会提示。",
+  selectionHotkeyRecording: "按下组合键…（Esc 取消）",
+  selectionHotkeyNeedMod: "请加上 Ctrl / Alt / Shift 等修饰键",
   selectionAuto: "选中后自动翻译",
   selectionAutoHint:
     "鼠标划词松手后自动触发；在文件管理器里拖选文件也可能误触，建议按需开启。",

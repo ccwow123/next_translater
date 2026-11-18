@@ -9,9 +9,9 @@
 
 use crate::state::AppState;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 const HOTKEY_ID: i32 = 1;
 const WM_HOTKEY: u32 = 0x0312;
@@ -43,6 +43,15 @@ static LAST_UP_X: AtomicI32 = AtomicI32::new(0);
 static LAST_UP_Y: AtomicI32 = AtomicI32::new(0);
 /// 系统双击时限（GetDoubleClickTime），取不到时按 500ms
 static DBLCLK_MS: AtomicU32 = AtomicU32::new(500);
+/// 上一次注册失败的快捷键；同一快捷键连续失败只向前端提示一次
+static LAST_FAIL: Mutex<Option<String>> = Mutex::new(None);
+
+/// 热键注册结果；失败时前端弹提示，否则用户改了热键不知道没生效
+#[derive(serde::Serialize, Clone, Debug)]
+struct HotkeyStatePayload {
+    ok: bool,
+    spec: String,
+}
 
 pub fn spawn(app: AppHandle) {
     let _ = APP.set(app.clone());
@@ -136,6 +145,7 @@ unsafe fn reapply() {
     DBLCLK_MS.store(if dbl > 0 { dbl } else { 500 }, Ordering::SeqCst);
 
     UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID);
+    let mut registered = false;
     if cfg.enabled {
         match parse_hotkey(&cfg.hotkey) {
             Some((mods, vk)) => {
@@ -144,10 +154,27 @@ unsafe fn reapply() {
                         "划词热键注册失败（可能被其它程序占用）：{}",
                         cfg.hotkey
                     ));
+                } else {
+                    registered = true;
                 }
             }
             None => crate::logging::warn(&format!("划词热键格式无效：{}", cfg.hotkey)),
         }
+    }
+
+    // 注册失败发事件让前端弹提示；同一快捷键连续失败（如改其它设置触发 reapply）不重复弹。
+    // cfg 是配置克隆，到这里借用已结束，锁已释放，emit 不会再碰 config 锁。
+    if cfg.enabled && !registered {
+        let spec = cfg.hotkey.clone();
+        let mut last = LAST_FAIL.lock().unwrap_or_else(|e| e.into_inner());
+        if last.as_deref() != Some(spec.as_str()) {
+            *last = Some(spec.clone());
+            if let Some(app) = APP.get() {
+                let _ = app.emit("selection://hotkey", HotkeyStatePayload { ok: false, spec });
+            }
+        }
+    } else if registered {
+        *LAST_FAIL.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     let want_hook = cfg.enabled && cfg.auto_on_select;
@@ -280,8 +307,44 @@ fn parse_key(s: &str) -> Option<u32> {
         if c.is_ascii_digit() {
             return Some(c as u32);
         }
-        return None;
+        // 常用标点的 VK 码，与前端录制控件约定的规范名一致
+        return match c {
+            '`' => Some(0xC0),
+            '-' => Some(0xBD),
+            '=' => Some(0xBB),
+            '[' => Some(0xDB),
+            ']' => Some(0xDD),
+            '\\' => Some(0xDC),
+            ';' => Some(0xBA),
+            '\'' => Some(0xDE),
+            ',' => Some(0xBC),
+            '.' => Some(0xBE),
+            '/' => Some(0xBF),
+            _ => None,
+        };
     }
+    // 命名键
+    if let Some(vk) = match s.to_ascii_lowercase().as_str() {
+        "space" => Some(0x20),
+        "tab" => Some(0x09),
+        "enter" | "return" => Some(0x0D),
+        "backspace" => Some(0x08),
+        "esc" | "escape" => Some(0x1B),
+        "left" => Some(0x25),
+        "up" => Some(0x26),
+        "right" => Some(0x27),
+        "down" => Some(0x28),
+        "pageup" => Some(0x21),
+        "pagedown" => Some(0x22),
+        "end" => Some(0x23),
+        "home" => Some(0x24),
+        "insert" => Some(0x2D),
+        "delete" | "del" => Some(0x2E),
+        _ => None,
+    } {
+        return Some(vk);
+    }
+    // F1~F24
     if let Some(rest) = s.strip_prefix('f') {
         if let Ok(n) = rest.parse::<u32>() {
             if (1..=24).contains(&n) {
@@ -381,6 +444,21 @@ mod tests {
         );
         assert_eq!(parse_hotkey("F2"), Some((0, 0x71)));
         assert_eq!(parse_hotkey("Win+Alt+1"), Some((MOD_WIN | MOD_ALT, '1' as u32)));
+    }
+
+    #[test]
+    fn parses_named_and_punct_keys() {
+        // 命名键（与前端录制控件的规范名一一对应）
+        assert_eq!(parse_hotkey("Ctrl+Space"), Some((MOD_CONTROL, 0x20)));
+        assert_eq!(parse_hotkey("Alt+`"), Some((MOD_ALT, 0xC0)));
+        assert_eq!(parse_hotkey("Ctrl+Shift+;"), Some((MOD_CONTROL | MOD_SHIFT, 0xBA)));
+        assert_eq!(parse_hotkey("Alt+PageUp"), Some((MOD_ALT, 0x21)));
+        assert_eq!(parse_hotkey("Ctrl+Alt+Up"), Some((MOD_CONTROL | MOD_ALT, 0x26)));
+        assert_eq!(parse_hotkey("Alt+Delete"), Some((MOD_ALT, 0x2E)));
+        // 大小写不敏感
+        assert_eq!(parse_hotkey("ctrl+pagedown"), Some((MOD_CONTROL, 0x22)));
+        // 依旧非法的输入
+        assert_eq!(parse_hotkey("Alt+CapsLock"), None);
     }
 
     #[test]
