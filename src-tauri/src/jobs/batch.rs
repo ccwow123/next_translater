@@ -1,5 +1,5 @@
 //! 批量翻译流水线：目录递归收集 → 逐文件分块翻译 → 桌面报告。
-//! 计费类专用 API 强制并行 1（沿用旧版约束），LLM 类按用户设置并行。
+//! 计费类专用 API 按官方 QPS 钳制并行（百度 10，其余 1），LLM 类按用户设置并行。
 
 use crate::logging;
 use crate::providers::{self, TranslateOne};
@@ -391,12 +391,11 @@ pub async fn run(
         *g = rows;
     }
 
-    // 计费 API 强制串行
-    let parallel = if target.kind.is_quota_api() {
-        1
-    } else {
-        req.parallel.max(1) as usize
-    };
+    // 计费 API 按官方 QPS 钳制并行：百度 10，其余专用 API 1；LLM 按用户设置
+    let parallel = req
+        .parallel
+        .max(1)
+        .min(target.kind.max_parallel() as u32) as usize;
     logging::info(&format!(
         "批量开始 job={} 文件{} 并行{} backend={}",
         shared.job, total, parallel, target.label

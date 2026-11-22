@@ -71,6 +71,7 @@ export const BATCH = {
   rerunHint: "只重跑本次失败的文件，其它行的状态保持不变",
   parallel: "并行数",
   parallelLocked: "该后端按调用计费，并行固定为 1",
+  parallelBaidu: "百度认证后 QPS=10，并行最多按 10 生效",
   files: "文件数",
   chars: "总字符",
   tokens: "预估 Token",

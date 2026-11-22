@@ -58,8 +58,8 @@ const STATUS_TONE: Record<BatchStatus, string> = {
   skipped: "text-fg-subtle",
 };
 
-/** 按调用计费的专用 API，后端会强制串行 */
-const QUOTA_BACKENDS = ["baidu", "tencent", "alicloud", "caiyun"];
+/** 并行被锁死为 1 的专用 API（官方 QPS 未核实，保守串行）；LLM 不限 */
+const LOCKED_BACKENDS = ["tencent", "alicloud", "caiyun"];
 
 const COLS = "grid-cols-[minmax(0,1fr)_76px_68px_148px_84px]";
 
@@ -98,7 +98,8 @@ export function BatchPage({ hint }: BatchPageProps) {
   const setStatusBar = useUi((s) => s.setStatus);
   const openInEditor = useNav((s) => s.openInEditor);
 
-  const quota = QUOTA_BACKENDS.includes(config.backend);
+  const locked = LOCKED_BACKENDS.includes(config.backend);
+  const isBaidu = config.backend === "baidu";
 
   // 切页回来 / 重开页面：把还在后台跑的 job 状态拉回来
   useEffect(() => {
@@ -288,14 +289,18 @@ export function BatchPage({ hint }: BatchPageProps) {
             <Input
               type="number"
               min={1}
-              max={8}
-              value={quota ? 1 : config.parallel}
-              disabled={quota}
-              title={quota ? BATCH.parallelLocked : undefined}
+              max={isBaidu ? 10 : 8}
+              value={locked ? 1 : config.parallel}
+              disabled={locked}
+              title={locked ? BATCH.parallelLocked : undefined}
               onChange={(e) => patch({ parallel: Math.max(1, Number(e.target.value) || 1) })}
               className="w-12 text-center"
             />
-            {quota ? <span className="text-micro text-warn">{BATCH.parallelLocked}</span> : null}
+            {locked ? (
+              <span className="text-micro text-warn">{BATCH.parallelLocked}</span>
+            ) : isBaidu ? (
+              <span className="text-micro text-fg-subtle">{BATCH.parallelBaidu}</span>
+            ) : null}
           </span>
         </div>
 

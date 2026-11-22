@@ -65,7 +65,7 @@ struct Session {
     sem: Arc<Semaphore>,
     /// 已提交但还没结束的段数上限（背压用），超了就不读下一行 stdin
     inflight: Arc<Semaphore>,
-    /// 计费类 API 强制串行，回给外部程序让它知道真实并发
+    /// 并行数被 QPS 上限钳制过（回给外部程序让它知道真实并发）
     quota_api: bool,
 }
 
@@ -292,10 +292,10 @@ fn start_session(cfg: &AppConfig, req: &Value) -> Result<Session, String> {
     let extra = req.get("system").and_then(|v| v.as_str()).unwrap_or("");
     let system = prompt::system_for(&from, &to, extra);
 
-    // 计费类 API 按调用计费且有 QPS 限制，无论外部要多少并发都压成 1
+    // 并行数按官方 QPS 钳制：百度 10，其余专用 API 1，LLM 按外部传的值
     let quota_api = target.kind.is_quota_api();
     let wanted = req.get("parallel").and_then(|v| v.as_u64()).unwrap_or(3).max(1) as usize;
-    let parallel = if quota_api { 1 } else { wanted };
+    let parallel = wanted.min(target.kind.max_parallel());
 
     let timeout = Duration::from_secs(
         req.get("timeout")

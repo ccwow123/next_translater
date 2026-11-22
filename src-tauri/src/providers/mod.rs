@@ -21,9 +21,20 @@ pub enum BackendKind {
 }
 
 impl BackendKind {
-    /// 专用翻译 API 按调用计费且有 QPS 限制，批量时强制并行 1
+    /// 按调用计费的专用 API 有官方 QPS 上限，并行数不得超过它。
+    /// 百度官方 QPS=10（大模型文本翻译计费页，认证后）；其余专用 API 未核实官方值，保守串行；
+    /// LLM 平台无硬上限，按用户设置。
+    pub fn max_parallel(self) -> usize {
+        match self {
+            BackendKind::Baidu => 10,
+            BackendKind::Tencent | BackendKind::Aliyun | BackendKind::Caiyun => 1,
+            BackendKind::OpenAiCompat => usize::MAX,
+        }
+    }
+
+    /// 是否受 QPS 硬限制（界面与桥回包据此提示「并行被钳制」）
     pub fn is_quota_api(self) -> bool {
-        !matches!(self, BackendKind::OpenAiCompat)
+        self.max_parallel() != usize::MAX
     }
 }
 
@@ -238,7 +249,13 @@ mod tests {
     }
 
     #[test]
-    fn quota_apis_are_serialized() {
+    fn quota_api_parallel_caps() {
+        // 百度官方 QPS=10（认证后），其余专用 API 未核实官方值保守串行，LLM 无硬上限
+        assert_eq!(BackendKind::Baidu.max_parallel(), 10);
+        assert_eq!(BackendKind::Tencent.max_parallel(), 1);
+        assert_eq!(BackendKind::Aliyun.max_parallel(), 1);
+        assert_eq!(BackendKind::Caiyun.max_parallel(), 1);
+        assert!(BackendKind::OpenAiCompat.max_parallel() > 1000);
         assert!(BackendKind::Baidu.is_quota_api());
         assert!(!BackendKind::OpenAiCompat.is_quota_api());
     }
