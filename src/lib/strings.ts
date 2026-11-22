@@ -190,6 +190,7 @@ export const SETTINGS = {
   prompts: "提示词与质量",
   appearance: "外观",
   behavior: "窗口与剪贴板",
+  agent: "Agent 接口",
   logs: "日志",
   help: "帮助",
   testConnection: "测试连接",

@@ -6,6 +6,7 @@ import { Appearance } from "./Appearance";
 import { Backends } from "./Backends";
 import { Behavior } from "./Behavior";
 import { CustomPlatforms } from "./CustomPlatforms";
+import { AgentBridge } from "./AgentBridge";
 import { Help } from "./Help";
 import { Logs } from "./Logs";
 import { Prompts } from "./Prompts";
@@ -20,6 +21,7 @@ type SectionKey =
   | "prompts"
   | "appearance"
   | "behavior"
+  | "agent"
   | "logs"
   | "help";
 
@@ -29,6 +31,7 @@ const SECTIONS: { key: SectionKey; label: string }[] = [
   { key: "prompts", label: SETTINGS.prompts },
   { key: "appearance", label: SETTINGS.appearance },
   { key: "behavior", label: SETTINGS.behavior },
+  { key: "agent", label: SETTINGS.agent },
   { key: "logs", label: SETTINGS.logs },
   { key: "help", label: SETTINGS.help },
 ];
@@ -72,6 +75,7 @@ export function SettingsPage({ hint }: SettingsPageProps) {
           {section === "prompts" ? <Prompts /> : null}
           {section === "appearance" ? <Appearance /> : null}
           {section === "behavior" ? <Behavior /> : null}
+          {section === "agent" ? <AgentBridge /> : null}
           {section === "logs" ? <Logs /> : null}
           {section === "help" ? <Help /> : null}
         </div>

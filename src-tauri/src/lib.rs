@@ -1,3 +1,4 @@
+pub mod bridge;
 pub mod clipboard;
 pub mod commands;
 pub mod jobs;
@@ -118,6 +119,7 @@ pub fn run() {
             commands::batch::batch_cancel,
             commands::batch::batch_rows,
             commands::batch::batch_active,
+            commands::bridge::bridge_doc,
             commands::editor::editor_read,
             commands::editor::editor_segment,
             commands::editor::editor_translate_one,

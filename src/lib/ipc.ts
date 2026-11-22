@@ -5,6 +5,7 @@ import type {
   BatchRow,
   ConfigLoadResult,
   BatchStartReq,
+  BridgeDoc,
   FileEntry,
   ImportOptions,
   LegacyPreview,
@@ -129,4 +130,8 @@ export const ipc = {
   /* ── 日志 ─────────────────────────────────────────── */
   logsTail: (n: number) => call<LogLine[]>("logs_tail", { n }),
   logsOpenDir: () => call<void>("logs_open_dir"),
+
+  /* ── 对外桥 ───────────────────────────────────────── */
+  /** 协议说明全文（编译期嵌入 exe）+ 当前 exe 路径 + 启动开关 */
+  bridgeDoc: () => call<BridgeDoc>("bridge_doc"),
 };

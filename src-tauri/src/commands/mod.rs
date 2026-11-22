@@ -1,4 +1,5 @@
 pub mod batch;
+pub mod bridge;
 pub mod clipboard;
 pub mod config;
 pub mod editor;

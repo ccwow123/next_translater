@@ -354,3 +354,13 @@ export interface LogLine {
   level: "INFO" | "WARN" | "ERROR" | "DEBUG";
   message: string;
 }
+
+/** 对外桥的协议说明与启动信息 */
+export interface BridgeDoc {
+  /** 协议说明全文，编译期嵌入 exe */
+  doc: string;
+  /** 当前可执行文件的绝对路径 */
+  exe: string;
+  /** 启动桥模式的命令行开关（--bridge） */
+  flag: string;
+}
