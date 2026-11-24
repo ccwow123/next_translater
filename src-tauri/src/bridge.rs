@@ -29,19 +29,19 @@ pub const BRIDGE_DOC: &str = include_str!("../../tools/BRIDGE.md");
 pub const FLAG: &str = "--bridge";
 
 /// 回包写入器：多任务并发写 stdout，靠这把锁保证每行完整不交织
-struct Sink {
+pub(crate) struct Sink {
     out: Mutex<std::io::Stdout>,
 }
 
 impl Sink {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             out: Mutex::new(std::io::stdout()),
         }
     }
 
     /// 写一行并立刻 flush：管道默认全缓冲，不 flush 外部程序会死等
-    fn send(&self, value: Value) {
+    pub(crate) fn send(&self, value: Value) {
         if let Ok(mut g) = self.out.lock() {
             let line = serde_json::to_string(&value).unwrap_or_else(|_| "{}".into());
             let _ = writeln!(g, "{line}");
@@ -51,26 +51,28 @@ impl Sink {
 }
 
 /// 握手时确定的会话参数，整个进程生命周期内不变
-struct Session {
-    target: Target,
-    from: String,
-    to: String,
-    system: String,
-    max_tokens: u32,
-    retry: u32,
+pub(crate) struct Session {
+    pub(crate) target: Target,
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) system: String,
+    pub(crate) max_tokens: u32,
+    pub(crate) retry: u32,
     /// 单段请求的整体超时。`net.rs` 只设了连接超时，没有总超时，
     /// 卡住的响应会让这段永远处于「已发出无回包」，必须在这里兜住。
-    timeout: Duration,
+    pub(crate) timeout: Duration,
     /// 同时调 API 的并发数
-    sem: Arc<Semaphore>,
+    pub(crate) sem: Arc<Semaphore>,
     /// 已提交但还没结束的段数上限（背压用），超了就不读下一行 stdin
-    inflight: Arc<Semaphore>,
+    pub(crate) inflight: Arc<Semaphore>,
     /// 并行数被 QPS 上限钳制过（回给外部程序让它知道真实并发）
-    quota_api: bool,
+    pub(crate) quota_api: bool,
+    /// 钳制后的真实并发数（回报给调用方）
+    pub(crate) parallel: usize,
 }
 
 /// 把上下文拼进系统提示词，而不是拼进待翻文本——避免上下文被一起翻译
-fn with_ctx(system: &str, ctx: &str) -> String {
+pub(crate) fn with_ctx(system: &str, ctx: &str) -> String {
     let ctx = ctx.trim();
     if ctx.is_empty() {
         return system.to_string();
@@ -83,7 +85,7 @@ fn with_ctx(system: &str, ctx: &str) -> String {
 /// 为什么要单独开线程：async 主循环里不能做阻塞读；而且有界 channel 满时
 /// 这个线程会被阻塞，管道随之填满，外部程序的 write 就会被反压住——
 /// 这就是「外部程序猛发 10 万段」时不会把桥撑爆的机制。
-fn stdin_reader(tx: tokio::sync::mpsc::Sender<String>) {
+pub(crate) fn stdin_reader(tx: tokio::sync::mpsc::Sender<String>) {
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         if tx.blocking_send(line).is_err() {
@@ -280,7 +282,7 @@ async fn serve() {
 }
 
 /// 解析后端 + 归一语言 + 拼提示词，只在握手时做一次
-fn start_session(cfg: &AppConfig, req: &Value) -> Result<Session, String> {
+pub(crate) fn start_session(cfg: &AppConfig, req: &Value) -> Result<Session, String> {
     let backend = req.get("backend").and_then(|v| v.as_str()).unwrap_or("");
     if backend.trim().is_empty() {
         return Err("缺少 backend".into());
@@ -322,11 +324,12 @@ fn start_session(cfg: &AppConfig, req: &Value) -> Result<Session, String> {
         sem: Arc::new(Semaphore::new(parallel)),
         inflight: Arc::new(Semaphore::new(pending)),
         quota_api,
+        parallel,
     })
 }
 
 /// 列出配置里可用的后端及是否填好凭据，供外部程序开工前自检
-fn list_backends(cfg: &AppConfig) -> Vec<Value> {
+pub(crate) fn list_backends(cfg: &AppConfig) -> Vec<Value> {
     let mut out = Vec::new();
     // resolve 成功时能拿到中文 label；失败时退回 id，方便外部程序照样能显示
     let entry = |id: &str, fallback: String| {
@@ -346,23 +349,14 @@ fn list_backends(cfg: &AppConfig) -> Vec<Value> {
     out
 }
 
-/// 单段翻译：等并发许可 → 调后端（带总超时）→ 失败线性退避重试 → 回包
-#[allow(clippy::too_many_arguments)]
-async fn run_one(
-    s: Arc<Session>,
-    sink: Arc<Sink>,
-    translated: Arc<AtomicUsize>,
-    failed: Arc<AtomicUsize>,
-    active: Arc<AtomicUsize>,
-    inflight: tokio::sync::OwnedSemaphorePermit,
-    id: Value,
-    index: Value,
-    text: String,
-    ctx: String,
-) {
-    let _inflight = inflight;
-    let _active = ActiveGuard(active);
-    let system = with_ctx(&s.system, &ctx);
+/// 单段翻译核心：等并发许可 → 调后端（带总超时）→ 失败线性退避重试。
+/// 桥模式与 MCP 模式共用，保证两种接入方式行为一致。
+pub(crate) async fn translate_segment(
+    s: &Session,
+    text: &str,
+    ctx: &str,
+) -> Result<String, String> {
+    let system = with_ctx(&s.system, ctx);
     let mut last = String::new();
 
     for attempt in 0..=s.retry {
@@ -378,7 +372,7 @@ async fn run_one(
         let call = providers::translate_one(
             &s.target,
             TranslateOne {
-                text: &text,
+                text,
                 from: &s.from,
                 to: &s.to,
                 system: &system,
@@ -388,17 +382,9 @@ async fn run_one(
 
         // 总超时兜底：net.rs 只有连接超时，响应卡住会无限等
         match tokio::time::timeout(s.timeout, call).await {
-            Ok(Ok(v)) => {
-                translated.fetch_add(1, Ordering::Relaxed);
-                sink.send(json!({ "id": id, "index": index, "ok": true, "text": v }));
-                return;
-            }
-            Ok(Err(e)) => {
-                last = e;
-            }
-            Err(_) => {
-                last = format!("请求超时（{} 秒）", s.timeout.as_secs());
-            }
+            Ok(Ok(v)) => return Ok(v),
+            Ok(Err(e)) => last = e,
+            Err(_) => last = format!("请求超时（{} 秒）", s.timeout.as_secs()),
         }
 
         if attempt < s.retry {
@@ -407,8 +393,35 @@ async fn run_one(
         }
     }
 
-    failed.fetch_add(1, Ordering::Relaxed);
-    sink.send(json!({ "id": id, "index": index, "ok": false, "error": last }));
+    Err(last)
+}
+
+/// 桥模式的单段任务：计数 + 回包，翻译交给 translate_segment
+#[allow(clippy::too_many_arguments)]
+async fn run_one(
+    s: Arc<Session>,
+    sink: Arc<Sink>,
+    translated: Arc<AtomicUsize>,
+    failed: Arc<AtomicUsize>,
+    active: Arc<AtomicUsize>,
+    inflight: tokio::sync::OwnedSemaphorePermit,
+    id: Value,
+    index: Value,
+    text: String,
+    ctx: String,
+) {
+    let _inflight = inflight;
+    let _active = ActiveGuard(active);
+    match translate_segment(&s, &text, &ctx).await {
+        Ok(v) => {
+            translated.fetch_add(1, Ordering::Relaxed);
+            sink.send(json!({ "id": id, "index": index, "ok": true, "text": v }));
+        }
+        Err(last) => {
+            failed.fetch_add(1, Ordering::Relaxed);
+            sink.send(json!({ "id": id, "index": index, "ok": false, "error": last }));
+        }
+    }
 }
 
 #[cfg(test)]

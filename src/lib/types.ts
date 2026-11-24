@@ -363,4 +363,6 @@ export interface BridgeDoc {
   exe: string;
   /** 启动桥模式的命令行开关（--bridge） */
   flag: string;
+  /** 可直接粘贴到 AI 助手配置文件的 MCP 接入片段（含真实 exe 路径） */
+  mcp_config: string;
 }

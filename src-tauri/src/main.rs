@@ -13,6 +13,12 @@ fn main() {
         return;
     }
 
+    // MCP 模式：给 AI 助手直接调用，同样必须在 Tauri 初始化前拦下
+    if std::env::args().any(|a| a == next_translater_lib::mcp::MCP_FLAG) {
+        next_translater_lib::mcp::run();
+        return;
+    }
+
     // 便携版依赖系统 WebView2；缺失时给明确提示而不是静默无反应
     if !next_translater_lib::webview2::ensure() {
         std::process::exit(1);
